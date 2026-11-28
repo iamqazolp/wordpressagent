@@ -3,7 +3,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from datetime import datetime, timedelta
-from core.timeutil import now_vn
+from core.timeutil import VN_TZ, now_vn
 from ui.tab_create import (
     parse_scheduled_datetime,
     format_time_preview,
@@ -17,8 +17,8 @@ def test_parse_scheduled_datetime():
     # 1. Datetime object
     assert parse_scheduled_datetime(now) == now
 
-    # 2. Timestamp float/int
-    ts = now.timestamp()
+    # 2. Timestamp float/int (gắn VN_TZ tường minh để test đúng cả trên máy chạy UTC như CI)
+    ts = now.replace(tzinfo=VN_TZ).timestamp()
     parsed_ts = parse_scheduled_datetime(ts)
     assert abs((parsed_ts - now).total_seconds()) < 1.0
 

@@ -110,11 +110,11 @@ def test_render_vertical_image_list_multi_items_active_badge_and_meta(tmp_path):
 
 
 def test_render_vertical_image_list_escapes_malicious_filename_and_target(tmp_path):
-    weird = tmp_path / 'img"<b>&x.png'
-    _save_image(weird, (100, 100), fmt="PNG")
+    # Dùng đường dẫn ảo để không bị NTFS trên Windows từ chối ký tự ", <, >
+    weird = str(tmp_path / 'img"<b>&x.png')
 
     html_out = render_vertical_image_list(
-        [str(weird)],
+        [weird],
         selected_index=0,
         target_elem_id='bad"id<1>',
     )

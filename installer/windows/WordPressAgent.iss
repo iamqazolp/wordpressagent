@@ -47,9 +47,11 @@ WizardImageFile=wizard_sidebar.bmp
 WizardSmallImageFile=wizard_small.bmp
 UninstallDisplayIcon={app}\app.ico
 UninstallDisplayName={#AppName} {#AppVersion}
-Compression=lzma2/ultra64
+; 32-bit ISCC.exe stays well below 2 GB RAM with 16 MB dictionary + normal LZMA2
+Compression=lzma2/normal
 SolidCompression=yes
-LZMANumBlockThreads=4
+LZMADictionarySize=16384
+LZMANumBlockThreads=2
 CloseApplications=yes
 RestartApplications=no
 

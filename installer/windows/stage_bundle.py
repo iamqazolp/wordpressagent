@@ -232,6 +232,9 @@ def install_standalone_python(staging: Path, python_version: str = "3.12", pytho
     py_exe = runtime_dir / ("python.exe" if os.name == "nt" else "bin/python3")
     if not py_exe.is_file():
         raise RuntimeError(f"Expected Python executable at {py_exe} was not found.")
+    # Our copied runtime is a dedicated per-app bundle, not a shared uv-managed system Python
+    for marker in runtime_dir.rglob("EXTERNALLY-MANAGED"):
+        marker.unlink(missing_ok=True)
     return py_exe
 
 
@@ -254,6 +257,7 @@ def install_dependencies(staging: Path, py_exe: Path) -> None:
                 "pip",
                 "install",
                 "--system",
+                "--break-system-packages",
                 "--python",
                 str(py_exe),
                 "-r",

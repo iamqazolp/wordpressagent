@@ -4,6 +4,7 @@ core/wp_client.py
 """
 from __future__ import annotations
 from datetime import datetime
+from html.parser import HTMLParser
 import concurrent.futures
 import logging
 import mimetypes
@@ -910,6 +911,289 @@ def get_item(site_config: dict, scope: str, wp_id: int | str) -> dict | None:
         return None
     response.raise_for_status()
     return _normalize_item(response.json(), scope)
+
+
+class _ImgSrcParser(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.urls: list[str] = []
+        self._seen: set[str] = set()
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag.lower() != "img":
+            return
+        for key, value in attrs:
+            if key and key.lower() == "src" and value:
+                url = value.strip()
+                if not url or url.lower().startswith("data:"):
+                    continue
+                if url not in self._seen:
+                    self._seen.add(url)
+                    self.urls.append(url)
+                break
+
+
+def extract_inline_image_urls(html_content: str) -> list[str]:
+    """Trích xuất danh sách URL ảnh từ thẻ <img src="..."> (bỏ qua data URI, khử trùng lặp, giữ thứ tự)."""
+    if not html_content:
+        return []
+    parser = _ImgSrcParser()
+    parser.feed(str(html_content))
+    parser.close()
+    return parser.urls
+
+
+def _wp_text_field(val) -> str:
+    if isinstance(val, dict):
+        if "raw" in val and val["raw"] is not None:
+            return str(val["raw"])
+        return str(val.get("rendered") or "")
+    return str(val or "")
+
+
+def detect_page_builder(html_content: str) -> str:
+    """Nhận diện page builder phổ biến trong nội dung HTML/shortcode WordPress."""
+    text = (html_content or "").lower()
+    if not text:
+        return ""
+    if "[ux_" in text:
+        return "Flatsome UX"
+    if "[vc_row" in text:
+        return "WPBakery"
+    if "[et_pb_" in text:
+        return "Divi"
+    if "data-elementor-type" in text or "elementor-section" in text:
+        return "Elementor"
+    return ""
+
+
+def _normalize_product_detail(raw: dict) -> dict:
+    content = str(raw.get("description") or "")
+    short_description = str(raw.get("short_description") or "")
+
+    categories = [
+        {"id": int(c["id"]), "name": _html_unescape(str(c.get("name") or ""))}
+        for c in (raw.get("categories") or [])
+        if isinstance(c, dict) and c.get("id") is not None
+    ]
+    tags = [
+        {"id": int(t["id"]), "name": _html_unescape(str(t.get("name") or ""))}
+        for t in (raw.get("tags") or [])
+        if isinstance(t, dict) and t.get("id") is not None
+    ]
+
+    images: list[dict] = []
+    seen_urls: set[str] = set()
+    for img in raw.get("images") or []:
+        if not isinstance(img, dict):
+            continue
+        src = str(img.get("src") or "").strip()
+        if not src or src in seen_urls:
+            continue
+        role = "featured" if not images else "gallery"
+        img_id = img.get("id")
+        images.append({
+            "id": int(img_id) if img_id is not None else None,
+            "url": src,
+            "alt": _html_unescape(str(img.get("alt") or "")),
+            "role": role,
+        })
+        seen_urls.add(src)
+
+    for inline_url in extract_inline_image_urls(content) + extract_inline_image_urls(short_description):
+        if inline_url not in seen_urls:
+            seen_urls.add(inline_url)
+            images.append({
+                "id": None,
+                "url": inline_url,
+                "alt": "",
+                "role": "inline",
+            })
+
+    return {
+        "id": raw.get("id"),
+        "title": _html_unescape(str(raw.get("name") or "")),
+        "status": str(raw.get("status") or ""),
+        "url": str(raw.get("permalink") or ""),
+        "modified": str(raw.get("date_modified") or ""),
+        "modified_gmt": str(raw.get("date_modified_gmt") or ""),
+        "type": "product",
+        "content": content,
+        "short_description": short_description,
+        "regular_price": str(raw.get("regular_price") or ""),
+        "sale_price": str(raw.get("sale_price") or ""),
+        "slug": str(raw.get("slug") or ""),
+        "sku": str(raw.get("sku") or ""),
+        "stock_status": str(raw.get("stock_status") or ""),
+        "builder_hint": detect_page_builder(content) or detect_page_builder(short_description),
+        "categories": categories,
+        "tags": tags,
+        "images": images,
+    }
+
+
+def _normalize_post_detail(raw: dict) -> dict:
+    title = _html_unescape(_wp_text_field(raw.get("title")))
+    content = _wp_text_field(raw.get("content"))
+    short_description = _wp_text_field(raw.get("excerpt"))
+
+    embedded = raw.get("_embedded") if isinstance(raw.get("_embedded"), dict) else {}
+    categories: list[dict] = []
+    tags: list[dict] = []
+    for group in embedded.get("wp:term") or []:
+        terms = group if isinstance(group, list) else [group]
+        for term in terms:
+            if not isinstance(term, dict) or term.get("id") is None:
+                continue
+            entry = {"id": int(term["id"]), "name": _html_unescape(str(term.get("name") or ""))}
+            tax = term.get("taxonomy")
+            if tax == "category":
+                categories.append(entry)
+            elif tax == "post_tag":
+                tags.append(entry)
+
+    if not categories and isinstance(raw.get("categories"), list):
+        for cid in raw.get("categories") or []:
+            if isinstance(cid, int):
+                categories.append({"id": cid, "name": ""})
+            elif isinstance(cid, dict) and cid.get("id") is not None:
+                categories.append({"id": int(cid["id"]), "name": _html_unescape(str(cid.get("name") or ""))})
+
+    images: list[dict] = []
+    seen_urls: set[str] = set()
+    for media in embedded.get("wp:featuredmedia") or []:
+        if not isinstance(media, dict):
+            continue
+        src = str(media.get("source_url") or "").strip()
+        if not src or src in seen_urls:
+            continue
+        media_id = media.get("id")
+        images.append({
+            "id": int(media_id) if media_id is not None else None,
+            "url": src,
+            "alt": _html_unescape(str(media.get("alt_text") or media.get("alt") or "")),
+            "role": "featured",
+        })
+        seen_urls.add(src)
+
+    for inline_url in extract_inline_image_urls(content):
+        if inline_url not in seen_urls:
+            seen_urls.add(inline_url)
+            images.append({
+                "id": None,
+                "url": inline_url,
+                "alt": "",
+                "role": "inline",
+            })
+
+    return {
+        "id": raw.get("id"),
+        "title": title,
+        "status": str(raw.get("status") or ""),
+        "url": str(raw.get("link") or ""),
+        "modified": str(raw.get("modified") or ""),
+        "modified_gmt": str(raw.get("modified_gmt") or ""),
+        "type": "post",
+        "content": content,
+        "short_description": short_description,
+        "regular_price": "",
+        "sale_price": "",
+        "slug": str(raw.get("slug") or ""),
+        "sku": "",
+        "stock_status": "",
+        "builder_hint": detect_page_builder(content) or detect_page_builder(short_description),
+        "categories": categories,
+        "tags": tags,
+        "images": images,
+    }
+
+
+def list_items_full(
+    site_config: dict, scope: str, page: int = 1, per_page: int = 25, status: str = "any"
+) -> tuple[list[dict], int]:
+    """
+    CHỈ ĐỌC. Liệt kê sản phẩm/bài viết kèm đầy đủ nội dung, giá, SKU, slug, danh mục, tag, ảnh và builder_hint.
+    Trả về (items, tổng_số). RAISE khi lỗi mạng/HTTP.
+    """
+    url, auth = _items_url_and_auth(site_config, scope)
+    s_get, _, _, _ = _req_callers()
+
+    if _is_product_scope(scope):
+        params = _wc_params(
+            site_config,
+            {"per_page": per_page, "page": page, "status": status, "orderby": "date", "order": "desc"},
+        )
+        response = _safe_call(s_get, url, auth=auth, params=params, timeout=30)
+        if response.status_code == 400 and page > 1:
+            return [], 0
+        response.raise_for_status()
+        batch = response.json()
+        if not isinstance(batch, list):
+            raise ValueError(f"Phản hồi danh sách sản phẩm không hợp lệ: {str(batch)[:200]}")
+        total = int(response.headers.get("X-WP-Total") or len(batch))
+        return [_normalize_product_detail(b) for b in batch if isinstance(b, dict)], total
+
+    base_params: dict = {
+        "per_page": per_page,
+        "page": page,
+        "status": status,
+        "orderby": "date",
+        "order": "desc",
+        "_embed": 1,
+    }
+    response = _safe_call(s_get, url, auth=auth, params={**base_params, "context": "edit"}, timeout=30)
+    if response.status_code in (400, 401, 403):
+        if response.status_code == 400 and page > 1:
+            try:
+                err_code = str((response.json() or {}).get("code") or "")
+            except Exception:
+                err_code = ""
+            if err_code == "rest_post_invalid_page_number":
+                return [], 0
+        response = _safe_call(s_get, url, auth=auth, params=base_params, timeout=30)
+        if response.status_code == 400 and page > 1:
+            return [], 0
+    response.raise_for_status()
+    batch = response.json()
+    if not isinstance(batch, list):
+        raise ValueError(f"Phản hồi danh sách bài viết không hợp lệ: {str(batch)[:200]}")
+    total = int(response.headers.get("X-WP-Total") or len(batch))
+    return [_normalize_post_detail(b) for b in batch if isinstance(b, dict)], total
+
+
+def get_item_detail(site_config: dict, scope: str, wp_id: int | str) -> dict | None:
+    """
+    CHỈ ĐỌC. Lấy đầy đủ chi tiết 1 sản phẩm WooCommerce hoặc bài viết WordPress (kèm nội dung,
+    giá, danh mục, tag, slug, SKU, tồn kho, builder_hint và toàn bộ ảnh featured/gallery/inline).
+    Trả None nếu 404; raise khi lỗi khác.
+    """
+    url, auth = _items_url_and_auth(site_config, scope)
+    s_get, _, _, _ = _req_callers()
+
+    if _is_product_scope(scope):
+        params = _wc_params(site_config)
+        response = _safe_call(s_get, f"{url}/{wp_id}", auth=auth, params=params, timeout=20)
+        if response.status_code == 404:
+            return None
+        response.raise_for_status()
+        raw = response.json()
+        if not isinstance(raw, dict):
+            raise ValueError(f"Phản hồi chi tiết sản phẩm không hợp lệ: {str(raw)[:200]}")
+        return _normalize_product_detail(raw)
+
+    # WordPress blog post: ưu tiên context=edit (có raw HTML), fallback về _embed=1 nếu thiếu quyền edit
+    response = _safe_call(s_get, f"{url}/{wp_id}", auth=auth, params={"_embed": 1, "context": "edit"}, timeout=20)
+    if response.status_code == 404:
+        return None
+    if response.status_code in (400, 401, 403):
+        response = _safe_call(s_get, f"{url}/{wp_id}", auth=auth, params={"_embed": 1}, timeout=20)
+        if response.status_code == 404:
+            return None
+    response.raise_for_status()
+    raw = response.json()
+    if not isinstance(raw, dict):
+        raise ValueError(f"Phản hồi chi tiết bài viết không hợp lệ: {str(raw)[:200]}")
+    return _normalize_post_detail(raw)
 
 
 def trash_item(site_config: dict, scope: str, wp_id: int | str) -> dict:

@@ -14,7 +14,8 @@ from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
-from sqlalchemy import func
+from sqlalchemy import desc, func
+from sqlalchemy.orm import defer
 
 from core import wp_client
 from core.timeutil import fmt_vn, now_vn
@@ -27,6 +28,8 @@ logger = logging.getLogger(__name__)
 
 HEALTH_TTL_SECONDS = 300
 HEALTH_TIMEOUT_SECONDS = 25
+MAX_DAILY_SPAN = 180
+ALL_TIME_MAX_DAILY_SPAN = 60
 
 # Nhóm trạng thái trong kho bài -> nhóm hiển thị
 BUCKET_OF = {
@@ -79,6 +82,8 @@ class DashboardStats:
     pending_jobs: int
     next_job_time: str           # '' nếu không có lịch chờ
     recent: list[RecentPost]
+    date_from: str = ""
+    date_to: str = ""
 
 
 @dataclass(frozen=True)
@@ -95,6 +100,54 @@ class SiteHealth:
         return self.wp_ok and self.wc_ok
 
 
+def parse_date_input(value: date | datetime | str | None) -> date | None:
+    """Chuyển đổi an toàn date / datetime / 'YYYY-MM-DD' / 'DD/MM/YYYY' -> date; trả None nếu rỗng hoặc không hợp lệ."""
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    if not isinstance(value, str):
+        return None
+    raw = value.strip()
+    if not raw:
+        return None
+    for fmt in ("%Y-%m-%d", "%d/%m/%Y"):
+        try:
+            return datetime.strptime(raw, fmt).date()
+        except ValueError:
+            continue
+    if len(raw) > 10 and raw[4:5] == "-" and raw[7:8] == "-" and raw[10:11] in ("T", "t", " "):
+        try:
+            return datetime.fromisoformat(raw.replace("Z", "+00:00")).date()
+        except ValueError:
+            return None
+    return None
+
+
+def resolve_date_preset(preset: str | None, today: date | None = None) -> tuple[date | None, date | None]:
+    """Quy đổi preset thời gian nhanh sang khoảng (date_from, date_to) bao gồm cả 2 đầu."""
+    key = (preset or "").strip().lower()
+    if not key or key == "all":
+        return None, None
+    ref = parse_date_input(today) or now_vn().date()
+    if key == "today":
+        return ref, ref
+    if key == "7d":
+        return ref - timedelta(days=6), ref
+    if key == "30d":
+        return ref - timedelta(days=29), ref
+    if key == "90d":
+        return ref - timedelta(days=89), ref
+    if key == "this_month":
+        return ref.replace(day=1), ref
+    if key == "last_month":
+        last_day_prev = ref.replace(day=1) - timedelta(days=1)
+        return last_day_prev.replace(day=1), last_day_prev
+    return None, None
+
+
 def _as_datetime(value):
     """func.min() trên SQLite trả chuỗi thay vì datetime."""
     if isinstance(value, str):
@@ -105,42 +158,118 @@ def _as_datetime(value):
     return value
 
 
-def get_stats(days: int = 30, recent_limit: int = 10, today: date | None = None) -> DashboardStats:
-    """Thống kê theo trạng thái / ngày (`days` ngày gần nhất, tính cả hôm nay) / website, lịch chờ và bài gần đây."""
-    today = today or now_vn().date()
-    start_day = today - timedelta(days=days - 1)
-    start_dt = datetime.combine(start_day, datetime.min.time())
+def get_stats(
+    days: int = 30,
+    recent_limit: int = 10,
+    today: date | None = None,
+    date_from: date | str | None = None,
+    date_to: date | str | None = None,
+    all_time: bool = False,
+) -> DashboardStats:
+    """Thống kê theo trạng thái / ngày / website, lịch chờ và bài gần đây (hỗ trợ lọc khoảng ngày và toàn thời gian)."""
+    ref_today = parse_date_input(today) or now_vn().date()
+    parsed_from = parse_date_input(date_from)
+    parsed_to = parse_date_input(date_to)
+    has_date_filter = parsed_from is not None or parsed_to is not None
+
+    start_dt = datetime.combine(parsed_from, datetime.min.time()) if parsed_from is not None else None
+    end_dt = datetime.combine(parsed_to, datetime.max.time()) if parsed_to is not None else None
+
+    def _apply_range(query):
+        if start_dt is not None:
+            query = query.filter(PostHistory.created_at >= start_dt)
+        if end_dt is not None:
+            query = query.filter(PostHistory.created_at <= end_dt)
+        return query
 
     with session_scope() as db:
         # Đếm bằng GROUP BY trong SQLite: không tải từng bài (kèm cả HTML) lên Python mỗi lần mở dashboard
         site_url = {s.id: (s.name, s.url) for s in crud.get_all_sites(db)}
 
         totals = {b: 0 for b in BUCKETS}
-        per_day: dict[str, dict[str, int]] = {
-            (start_day + timedelta(days=i)).isoformat(): {b: 0 for b in BUCKETS} for i in range(days)
-        }
         per_site: dict[int, dict[str, int]] = {}
         total_count = 0
-        by_status_site = (
-            db.query(PostHistory.status, PostHistory.site_id, func.count())
-            .group_by(PostHistory.status, PostHistory.site_id).all()
-        )
+
+        status_site_q = db.query(PostHistory.status, PostHistory.site_id, func.count())
+        if has_date_filter:
+            status_site_q = _apply_range(status_site_q)
+        by_status_site = status_site_q.group_by(PostHistory.status, PostHistory.site_id).all()
         for status, site_id, n in by_status_site:
             bucket = BUCKET_OF.get(status or "", "saved")
             totals[bucket] += n
             s = per_site.setdefault(site_id, {b: 0 for b in BUCKETS})
             s[bucket] += n
             total_count += n
-        day_col = func.date(PostHistory.created_at)
-        by_day = (
-            db.query(day_col, PostHistory.status, func.count())
-            .filter(PostHistory.created_at >= start_dt)
-            .group_by(day_col, PostHistory.status).all()
-        )
-        for day, status, n in by_day:
-            if day in per_day:
-                per_day[day][BUCKET_OF.get(status or "", "saved")] += n
         totals["total"] = total_count
+
+        # Xác định khoảng ngày hiển thị trên biểu đồ daily
+        chart_start: date | None = None
+        chart_end: date | None = None
+        if has_date_filter:
+            if parsed_from is not None and parsed_to is not None:
+                if parsed_from <= parsed_to:
+                    chart_end = parsed_to
+                    chart_start = max(parsed_from, chart_end - timedelta(days=MAX_DAILY_SPAN - 1))
+            elif parsed_from is not None:
+                _, max_created = _apply_range(
+                    db.query(func.min(PostHistory.created_at), func.max(PostHistory.created_at))
+                ).one()
+                max_dt = _as_datetime(max_created)
+                chart_end = max(ref_today, parsed_from, max_dt.date() if max_dt else parsed_from)
+                chart_start = max(parsed_from, chart_end - timedelta(days=MAX_DAILY_SPAN - 1))
+            else:
+                assert parsed_to is not None
+                min_created, _ = _apply_range(
+                    db.query(func.min(PostHistory.created_at), func.max(PostHistory.created_at))
+                ).one()
+                min_dt = _as_datetime(min_created)
+                chart_end = parsed_to
+                if min_dt is not None:
+                    chart_start = max(min_dt.date(), chart_end - timedelta(days=MAX_DAILY_SPAN - 1))
+                else:
+                    chart_start = chart_end - timedelta(days=min(max(days, 1), MAX_DAILY_SPAN) - 1)
+        elif all_time:
+            min_created, max_created = db.query(
+                func.min(PostHistory.created_at), func.max(PostHistory.created_at)
+            ).one()
+            min_dt = _as_datetime(min_created)
+            max_dt = _as_datetime(max_created)
+            if min_dt is not None and max_dt is not None:
+                min_day = min_dt.date()
+                max_day = max_dt.date()
+                # Neo chart_end vào max_day thay vì đệm thêm các ngày 0 bài đến today -> trục X luôn rõ chữ
+                chart_end = max_day
+                chart_start = max(min_day, chart_end - timedelta(days=ALL_TIME_MAX_DAILY_SPAN - 1))
+            else:
+                chart_end = ref_today
+                chart_start = ref_today - timedelta(days=max(days, 1) - 1)
+        else:
+            chart_end = ref_today
+            chart_start = ref_today - timedelta(days=days - 1)
+
+        if chart_start is not None and chart_end is not None and chart_start <= chart_end:
+            span_days = (chart_end - chart_start).days + 1
+            per_day: dict[str, dict[str, int]] = {
+                (chart_start + timedelta(days=i)).isoformat(): {b: 0 for b in BUCKETS}
+                for i in range(span_days)
+            }
+            day_col = func.date(PostHistory.created_at)
+            chart_start_dt = datetime.combine(chart_start, datetime.min.time())
+            chart_end_dt = datetime.combine(chart_end, datetime.max.time())
+            by_day_q = (
+                db.query(day_col, PostHistory.status, func.count())
+                .filter(PostHistory.created_at >= chart_start_dt)
+                .filter(PostHistory.created_at <= chart_end_dt)
+            )
+            if has_date_filter:
+                by_day_q = _apply_range(by_day_q)
+            by_day = by_day_q.group_by(day_col, PostHistory.status).all()
+            for day, status, n in by_day:
+                if day in per_day:
+                    per_day[day][BUCKET_OF.get(status or "", "saved")] += n
+        else:
+            span_days = 0
+            per_day = {}
 
         daily = [DayCount(d, v["published"], v["saved"], v["failed"]) for d, v in per_day.items()]
         by_site = sorted(
@@ -154,7 +283,16 @@ def get_stats(days: int = 30, recent_limit: int = 10, today: date | None = None)
             .filter(ScheduledPost.status == "pending").one()
         )
 
-        recent_rows = crud.get_recent_posts(db, limit=recent_limit)
+        if has_date_filter:
+            recent_q = db.query(PostHistory).options(defer(PostHistory.raw_html))
+            recent_q = _apply_range(recent_q)
+            recent_rows = (
+                recent_q.order_by(desc(PostHistory.created_at), desc(PostHistory.id))
+                .limit(recent_limit)
+                .all()
+            )
+        else:
+            recent_rows = crud.get_recent_posts(db, limit=recent_limit)
         recent = []
         for h in recent_rows:
             name, url = site_url.get(h.site_id, ("(đã xóa)", ""))
@@ -170,11 +308,17 @@ def get_stats(days: int = 30, recent_limit: int = 10, today: date | None = None)
                 admin_url=edit_url(url, h.wp_post_id) if (live and h.wp_post_id and url) else "",
             ))
 
+        effective_days = span_days if (has_date_filter or all_time) else days
         return DashboardStats(
-            days=days, totals=totals, daily=daily, by_site=by_site,
+            days=effective_days,
+            totals=totals,
+            daily=daily,
+            by_site=by_site,
             pending_jobs=pending_count,
             next_job_time=fmt_vn(_as_datetime(next_time)) if pending_count else "",
             recent=recent,
+            date_from=parsed_from.isoformat() if parsed_from is not None else "",
+            date_to=parsed_to.isoformat() if parsed_to is not None else "",
         )
 
 

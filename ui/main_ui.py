@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 import gradio as gr
 
+from ui.theme import build_header_html
 from ui.tab_create import (
     build_tab_create, run_pipeline_ui, publish_to_sites_ui, schedule_post_ui, save_draft_articles_ui,
     on_change_preview_site, on_edit_title, on_edit_short_desc, on_toggle_edit_mode, on_save_html_edit,
@@ -15,10 +17,11 @@ from ui.taxonomy_panel import (
     on_sync_categories, on_ai_suggest, autofill_taxonomy,
 )
 from ui.tab_bulk import build_tab_bulk
+from ui.tab_image_studio import build_tab_image_studio, refresh_studio_sites
 from ui.tab_scheduler import build_tab_scheduler
 from ui.taxonomy_records import history_load as history_load_taxonomy
 from ui.tab_templates import (
-    build_tab_templates, handle_save_template, handle_delete_template
+    NEW_TEMPLATE_CHOICE, build_tab_templates, handle_save_template, handle_delete_template
 )
 from ui.sync_panel import check_duplicates_for_articles
 from ui.tab_dashboard import build_tab_dashboard
@@ -32,11 +35,12 @@ from ui.tab_history import (
 
 logger = logging.getLogger(__name__)
 
-force_light_js = """                                                                                                                                           
-     () => {
-         document.body.classList.remove('dark');
-     }
-""" 
+
+def _read_version() -> str:
+    try:
+        return (Path(__file__).resolve().parent.parent / "VERSION").read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
 
 
 def _mirror_site_update(create_cb):
@@ -51,55 +55,58 @@ def _mirror_site_update(create_cb):
 
 def create_app() -> gr.Blocks:
     """Build and return the complete Gradio Blocks app."""
-    with gr.Blocks(
-        title="WordPress Agent - Đa Website & Tự Động Hóa",
-        theme=gr.themes.Soft(),
-        js=force_light_js
-    ) as demo:
+    with gr.Blocks(title="WordPress Agent", fill_width=True) as demo:
         # State lưu trữ danh sách bài viết theo từng site: {site_name: {title, raw_html, preview_html}}
         articles_state = gr.State({})
         current_preview_site_state = gr.State("")
 
-        gr.HTML("""
-        <div style="text-align:center;padding:15px 0 10px;">
-            <h1 style="font-size:2em;margin:0;color:#1381f0;">WordPress Agent</h1>
-                    </div>
-        """)
+        with gr.Row(equal_height=True, elem_classes=["wpa-header-row"]):
+            with gr.Column(scale=1, min_width=240):
+                gr.HTML(build_header_html(_read_version()))
+            with gr.Column(scale=0, min_width=240):
+                build_app_control()
 
-        build_app_control()
-
-        with gr.Tabs():
-            # Tab 0: Dashboard (tab đầu tiên)
-            with gr.TabItem("Dashboard"):
+        with gr.Tabs(elem_classes=["wpa-main-tabs"]) as main_tabs:
+            with gr.TabItem("Tổng quan", id="tab-dashboard"):
                 dashboard_comps = build_tab_dashboard()
 
-            # Tab 1: Tạo & Đăng Bài đơn lẻ
-            with gr.TabItem("Tạo bài"):
-                create_comps = build_tab_create()
+            with gr.TabItem("Bài viết", id="tab-posts") as tab_history_item:
+                with gr.Tabs():
+                    with gr.TabItem("Danh sách & Sửa"):
+                        history_comps = build_tab_history()
+                    with gr.TabItem("Lịch đăng"):
+                        scheduler_comps = build_tab_scheduler()
+                    with gr.TabItem("Duyệt trực tiếp WP") as tab_remote_item:
+                        remote_comps = build_tab_remote()
 
-            # Tab 2: Tạo & Đăng Hàng Loạt (CSV / Excel)
-            with gr.TabItem("Hàng loạt"):
-                bulk_comps = build_tab_bulk()
+            with gr.TabItem("Tạo bài", id="tab-create"):
+                with gr.Tabs():
+                    with gr.TabItem("Đơn lẻ"):
+                        create_comps = build_tab_create()
+                    with gr.TabItem("Hàng loạt (CSV)"):
+                        bulk_comps = build_tab_bulk()
 
-            # Tab 3: Lịch Đăng Bài (Scheduler)
-            with gr.TabItem("Lịch đăng"):
-                scheduler_comps = build_tab_scheduler()
+            with gr.TabItem("Studio ảnh", id="tab-studio") as tab_studio_item:
+                studio_comps = build_tab_image_studio()
 
-            # Tab 4: Kho bài viết & Lịch sử
-            with gr.TabItem("Kho bài viết") as tab_history_item:
-                history_comps = build_tab_history()
+            with gr.TabItem("Cài đặt", id="tab-settings"):
+                with gr.Tabs():
+                    with gr.TabItem("Website"):
+                        sites_comps = build_tab_sites()
+                    with gr.TabItem("Template"):
+                        templates_comps = build_tab_templates()
 
-            # Tab 4b: Xem sản phẩm/bài đang có trên WordPress (chỉ đọc)
-            with gr.TabItem("Trên WordPress") as tab_remote_item:
-                remote_comps = build_tab_remote()
-
-            # Tab 5: Quản lý Template
-            with gr.TabItem("Template"):
-                templates_comps = build_tab_templates()
-
-            # Tab 6: Quản Lý Website
-            with gr.TabItem("Website"):
-                sites_comps = build_tab_sites()
+        # Quick navigation from Dashboard -> Tạo bài / Bài viết (lọc Lỗi)
+        dashboard_comps['go_create_btn'].click(
+            fn=lambda: gr.Tabs(selected="tab-create"),
+            inputs=[],
+            outputs=[main_tabs],
+        )
+        dashboard_comps['go_failed_btn'].click(
+            fn=lambda: (gr.Tabs(selected="tab-posts"), "Lỗi"),
+            inputs=[],
+            outputs=[main_tabs, history_comps['status_filter']],
+        )
 
         # =====================================================================
         # EVENT WIRING (Tab 1: Tạo & Đăng Bài)
@@ -272,10 +279,7 @@ def create_app() -> gr.Blocks:
         )
 
         create_comps['publish_btn'].click(
-            fn=lambda: (
-                "⏳ **Đang đăng bài…** tải ảnh (nén/watermark) rồi gửi lên từng website, thường 10–60 giây mỗi site. "
-                "Vui lòng KHÔNG đóng trang hoặc bấm lại."
-            ),
+            fn=lambda: "**Đang đăng bài...** Tải ảnh và gửi lên từng website.",
             outputs=[create_comps['publish_result']],
             queue=False,
         ).then(
@@ -377,6 +381,11 @@ def create_app() -> gr.Blocks:
         )
 
         tab_remote_item.select(fn=refresh_remote_sites, inputs=[remote_comps['site']], outputs=[remote_comps['site']])
+        tab_studio_item.select(
+            fn=refresh_studio_sites,
+            inputs=[studio_comps['wp_site'], studio_comps['watermark_site']],
+            outputs=[studio_comps['wp_site'], studio_comps['watermark_site']],
+        )
 
         # =====================================================================
         # EVENT WIRING (Tab 5: Quản lý Template)
@@ -388,7 +397,17 @@ def create_app() -> gr.Blocks:
 
         def _on_delete_template_sync(current_sel):
             msg, updated_dd, val, create_choices = handle_delete_template(current_sel)
-            return msg, updated_dd, val, create_choices, create_choices
+            # Xóa sạch ô Tên template thay vì điền sẵn chuỗi "Tạo mới"
+            clean_name = "" if val == NEW_TEMPLATE_CHOICE else val
+            return (
+                msg,
+                updated_dd,
+                clean_name,
+                create_choices,
+                create_choices,
+                gr.update(visible=True),
+                gr.update(visible=False),
+            )
 
         templates_comps['btn_save'].click(
             fn=_on_save_template_sync,
@@ -408,7 +427,7 @@ def create_app() -> gr.Blocks:
             ],
         )
 
-        templates_comps['btn_delete'].click(
+        templates_comps['btn_confirm_delete'].click(
             fn=_on_delete_template_sync,
             inputs=[templates_comps['template_selector']],
             outputs=[
@@ -417,14 +436,28 @@ def create_app() -> gr.Blocks:
                 templates_comps['input_name'],
                 create_comps['template_selector'],
                 bulk_comps['template_selector'],
+                templates_comps['btn_delete'],
+                templates_comps['confirm_delete_row'],
             ],
         )
 
         # =====================================================================
         # EVENT WIRING (Tab 6: Quản Lý Website)
         # =====================================================================
+        def _on_select_site_ui(selected_choice):
+            out = on_select_site_for_edit(selected_choice)
+            wm_preview = out[8]
+            return (
+                *out[:8],
+                gr.update(value=wm_preview, visible=bool(wm_preview)),
+                out[9],
+                out[10],
+                gr.update(visible=True),
+                gr.update(visible=False),
+            )
+
         sites_comps['site_select_edit'].change(
-            fn=on_select_site_for_edit,
+            fn=_on_select_site_ui,
             inputs=[sites_comps['site_select_edit']],
             outputs=[
                 sites_comps['input_site_name'],
@@ -438,6 +471,8 @@ def create_app() -> gr.Blocks:
                 sites_comps['current_watermark_preview'],
                 sites_comps['input_watermark_file'],
                 sites_comps['manage_status'],
+                sites_comps['btn_delete_site'],
+                sites_comps['confirm_delete_site_row'],
             ],
         )
 
@@ -452,11 +487,31 @@ def create_app() -> gr.Blocks:
             status_msg, table_md, edit_dd, create_cb, wm_preview, wm_input = handle_save_site(
                 name, url, key, secret, user, pwd, wm_file, wm_pos, wm_opacity, current_sel
             )
-            return status_msg, table_md, edit_dd, create_cb, _mirror_site_update(create_cb), wm_preview, wm_input
+            wm_upd = gr.update(value=wm_preview, visible=bool(wm_preview)) if not isinstance(wm_preview, dict) else wm_preview
+            return status_msg, table_md, edit_dd, create_cb, _mirror_site_update(create_cb), wm_upd, wm_input
 
         def _sync_sites_on_delete(current_sel):
             status_msg, table_md, edit_dd, create_cb, wm_preview = handle_delete_site(current_sel)
-            return status_msg, table_md, edit_dd, create_cb, _mirror_site_update(create_cb), wm_preview
+            return (
+                status_msg,
+                table_md,
+                edit_dd,
+                create_cb,
+                _mirror_site_update(create_cb),
+                gr.update(value=wm_preview, visible=bool(wm_preview)),
+                gr.update(visible=True),
+                gr.update(visible=False),
+            )
+
+        def _on_clear_watermark_ui(current_sel):
+            status_msg, wm_preview, table_md = handle_clear_watermark(current_sel)
+            return status_msg, gr.update(value=wm_preview, visible=bool(wm_preview)), table_md
+
+        _refresh_studio = dict(
+            fn=refresh_studio_sites,
+            inputs=[studio_comps['wp_site'], studio_comps['watermark_site']],
+            outputs=[studio_comps['wp_site'], studio_comps['watermark_site']],
+        )
 
         sites_comps['btn_save_site'].click(
             fn=_sync_sites_on_save,
@@ -481,9 +536,9 @@ def create_app() -> gr.Blocks:
                 sites_comps['current_watermark_preview'],
                 sites_comps['input_watermark_file'],
             ],
-        ).then(**_refresh_pickers)
+        ).then(**_refresh_pickers).then(**_refresh_studio)
 
-        sites_comps['btn_delete_site'].click(
+        sites_comps['btn_confirm_delete_site'].click(
             fn=_sync_sites_on_delete,
             inputs=[sites_comps['site_select_edit']],
             outputs=[
@@ -493,11 +548,13 @@ def create_app() -> gr.Blocks:
                 create_comps['sites_selector'],
                 bulk_comps['sites_selector'],
                 sites_comps['current_watermark_preview'],
+                sites_comps['btn_delete_site'],
+                sites_comps['confirm_delete_site_row'],
             ],
-        ).then(**_refresh_pickers)
+        ).then(**_refresh_pickers).then(**_refresh_studio)
 
         sites_comps['btn_clear_watermark'].click(
-            fn=handle_clear_watermark,
+            fn=_on_clear_watermark_ui,
             inputs=[sites_comps['site_select_edit']],
             outputs=[
                 sites_comps['manage_status'],

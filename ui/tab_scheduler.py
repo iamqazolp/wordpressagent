@@ -8,6 +8,7 @@ import gradio as gr
 from services import schedules as sched_svc
 from services.errors import ServiceError
 from ui import taxonomy_records as tr
+from ui.icons import icon_path, section_header
 
 logger = logging.getLogger(__name__)
 
@@ -17,7 +18,7 @@ _COLUMNS = [
 
 
 def fetch_scheduler_data() -> pd.DataFrame:
-    """Truy vấn danh sách lịch đăng từ CSDL và định dạng thành DataFrame."""
+    """Truy vấn danh sách lịch đăng từ CSDL thành DataFrame."""
     try:
         jobs = sched_svc.list_jobs(limit=100)
         if not jobs:
@@ -40,39 +41,39 @@ def fetch_scheduler_data() -> pd.DataFrame:
 def handle_cancel_job(job_id_input: str) -> tuple[pd.DataFrame, str]:
     """Hủy lịch đăng của một job."""
     if not job_id_input or not job_id_input.strip():
-        return fetch_scheduler_data(), "❌ Vui lòng nhập ID lịch đăng cần hủy."
+        return fetch_scheduler_data(), "Lỗi: Nhập ID lịch đăng cần hủy."
 
     try:
         job_id = int(job_id_input.strip())
     except ValueError:
-        return fetch_scheduler_data(), "❌ ID phải là một số nguyên hợp lệ."
+        return fetch_scheduler_data(), "Lỗi: ID phải là số nguyên."
 
     try:
         ok = sched_svc.cancel_job(job_id)
     except ServiceError as e:
-        return fetch_scheduler_data(), f"❌ {e.message}"
+        return fetch_scheduler_data(), f"Lỗi: {e.message}"
     if ok:
-        return fetch_scheduler_data(), f"✅ Đã hủy lịch đăng #{job_id} thành công!"
-    return fetch_scheduler_data(), f"❌ Không tìm thấy lịch #{job_id}, hoặc lịch không còn ở trạng thái chờ nên không hủy được."
+        return fetch_scheduler_data(), f"Đã hủy lịch #{job_id}."
+    return fetch_scheduler_data(), f"Lỗi: Không hủy được lịch #{job_id}."
 
 
 def handle_delete_job(job_id_input: str) -> tuple[pd.DataFrame, str]:
     """Xóa hoàn toàn một lịch đăng khỏi CSDL."""
     if not job_id_input or not job_id_input.strip():
-        return fetch_scheduler_data(), "❌ Vui lòng nhập ID lịch đăng cần xóa."
+        return fetch_scheduler_data(), "Lỗi: Nhập ID lịch đăng cần xóa."
 
     try:
         job_id = int(job_id_input.strip())
     except ValueError:
-        return fetch_scheduler_data(), "❌ ID phải là một số nguyên hợp lệ."
+        return fetch_scheduler_data(), "Lỗi: ID phải là số nguyên."
 
     try:
         ok = sched_svc.delete_job(job_id)
     except ServiceError as e:
-        return fetch_scheduler_data(), f"❌ {e.message}"
+        return fetch_scheduler_data(), f"Lỗi: {e.message}"
     if ok:
-        return fetch_scheduler_data(), f"✅ Đã xóa vĩnh viễn lịch đăng #{job_id}!"
-    return fetch_scheduler_data(), f"❌ Không tìm thấy lịch đăng #{job_id} để xóa."
+        return fetch_scheduler_data(), f"Đã xóa lịch #{job_id}."
+    return fetch_scheduler_data(), f"Lỗi: Không tìm thấy lịch #{job_id}."
 
 
 def _job_choices() -> list[str]:
@@ -84,88 +85,141 @@ def _job_choices() -> list[str]:
 
 
 def handle_batch_jobs(picked, action: str, confirm: bool = False) -> tuple:
-    """Huỷ hoặc xoá nhiều lịch đăng đã chọn. Trả (bảng, thông báo, ô chọn cập nhật)."""
+    """Hủy hoặc xóa nhiều lịch đăng đã chọn."""
     ids = [int(m.group(1)) for c in (picked or []) if (m := re.match(r"#(\d+)", c))]
     if not ids:
-        return fetch_scheduler_data(), "❌ Chưa chọn lịch nào.", gr.update()
-    if action == "Xoá" and not confirm:
-        return fetch_scheduler_data(), "❌ Tick ô xác nhận để xoá.", gr.update()
-    fn = sched_svc.delete_job if action == "Xoá" else sched_svc.cancel_job
+        return fetch_scheduler_data(), "Lỗi: Chưa chọn lịch nào.", gr.update()
+    is_delete = action in ("Xóa", "Xoá")
+    if is_delete and not confirm:
+        return fetch_scheduler_data(), "Lỗi: Tick ô xác nhận để xóa.", gr.update()
+    fn = sched_svc.delete_job if is_delete else sched_svc.cancel_job
     done, errors = 0, []
     for i in ids:
         try:
             done += bool(fn(i))
         except ServiceError as e:
             errors.append(f"- #{i}: {e.message}")
-    verb = "xoá" if action == "Xoá" else "huỷ"
-    msg = "\n".join([f"✅ Đã {verb} {done}/{len(ids)} lịch.", *errors])
+    verb = "xóa" if is_delete else "hủy"
+    msg = "\n".join([f"Đã {verb} {done}/{len(ids)} lịch.", *errors])
     return fetch_scheduler_data(), msg, gr.update(choices=_job_choices(), value=[])
 
 
 def build_tab_scheduler() -> dict:
-    """Dựng giao diện cho tab Quản Lý Lịch Đăng."""
-    with gr.Row():
-        refresh_btn = gr.Button("Làm mới", variant="secondary")
+    """Dựng giao diện tab Lịch đăng (thanh tiêu đề gọn + bảng + 2 cột thao tác & danh mục)."""
+    with gr.Row(equal_height=False, elem_classes=["wpa-filter-bar"]):
+        gr.HTML(section_header("Lịch đăng bài", icon="calendar"), scale=1)
+        refresh_btn = gr.Button("Làm mới", variant="secondary", size="sm", scale=0, icon=icon_path("refresh"))
 
     jobs_table = gr.Dataframe(
         value=fetch_scheduler_data,
-        label="Danh sách các tác vụ hẹn giờ đăng",
+        label="Danh sách lịch hẹn",
         interactive=False,
         wrap=True,
+        max_height=220,
     )
 
-    with gr.Row():
-        with gr.Column(scale=1):
-            job_id_input = gr.Textbox(label="Nhập ID lịch đăng", placeholder="VD: 1, 2...")
-            with gr.Row():
-                cancel_btn = gr.Button("Huỷ lịch (giữ bản ghi)", variant="stop")
-                delete_btn = gr.Button("Xoá khỏi danh sách", variant="secondary")
-        with gr.Column(scale=2):
-            action_status = gr.Markdown("")
+    with gr.Row(equal_height=False):
+        with gr.Column(scale=5, min_width=340):
+            job_id_input = gr.Textbox(
+                label="ID lịch đăng",
+                placeholder="Chọn dòng trên bảng hoặc nhập ID (VD: 1, 2)",
+                lines=1,
+            )
+            action_status = gr.Markdown("", elem_classes=["wpa-live-status"])
 
-    with gr.Accordion("Chọn nhiều lịch để huỷ / xoá", open=False) as multi_box:
-        job_pick = gr.CheckboxGroup(label="Chọn lịch", choices=_job_choices(), value=[])
-        with gr.Row():
-            multi_action = gr.Radio(label="Làm gì", choices=["Huỷ lịch", "Xoá"], value="Huỷ lịch", scale=2)
-            multi_confirm = gr.Checkbox(label="Xác nhận xoá", value=False, scale=1)
-            multi_btn = gr.Button("Thực hiện", variant="primary", scale=1)
-        multi_status = gr.Markdown("")
+            with gr.Accordion("Thao tác hàng loạt", open=False) as multi_box:
+                job_pick = gr.CheckboxGroup(label="Chọn lịch", choices=_job_choices(), value=[])
+                with gr.Row(equal_height=False):
+                    multi_action = gr.Radio(
+                        label="Hành động",
+                        choices=[("Hủy lịch", "Hủy lịch"), ("Xóa", "Xóa")],
+                        value="Hủy lịch",
+                        scale=2,
+                    )
+                    multi_confirm = gr.Checkbox(label="Xác nhận xóa", value=False, scale=0, min_width=130)
+                with gr.Row(equal_height=False, elem_classes=["wpa-toolbar-row"]):
+                    multi_btn = gr.Button(
+                        "Thực hiện",
+                        variant="primary",
+                        size="sm",
+                        scale=0,
+                        icon=icon_path("check"),
+                    )
+                multi_status = gr.Markdown("")
+
+        with gr.Column(scale=7, min_width=420):
+            tax = tr.build_taxonomy_widgets(
+                section_header("Danh mục & tag của lịch", icon="sliders", subtitle="Chỉ sửa được khi lịch đang chờ"),
+                with_site_picker=True,
+                initial_status=tr.NO_JOB_MSG,
+            )
+
+    with gr.Row(equal_height=False, elem_classes=["wpa-sticky-bar"]):
+        cancel_btn = gr.Button("Hủy lịch", variant="secondary", scale=0, icon=icon_path("x"))
+        delete_btn = gr.Button("Xóa lịch", variant="stop", scale=0, icon=icon_path("trash"))
+        with gr.Row(visible=False, elem_classes=["wpa-confirm-inline"]) as confirm_delete_row:
+            confirm_delete_label = gr.HTML('<span class="wpa-confirm-label">Xác nhận xóa lịch?</span>')
+            confirm_delete_btn = gr.Button("Xác nhận xóa", variant="stop", size="sm", scale=0, icon=icon_path("check"))
+            cancel_delete_btn = gr.Button(
+                "Hủy",
+                variant="secondary",
+                size="sm",
+                scale=0,
+                icon=icon_path("x"),
+                elem_classes=["wpa-confirm-cancel"],
+            )
+
+    tax_outputs = [tax["categories"], tax["tags"], tax["status"]]
+
+    def _on_request_delete_job(job_id_raw: str):
+        jid = (job_id_raw or "").strip()
+        if not jid:
+            return (
+                gr.update(visible=True),
+                gr.update(visible=False),
+                gr.update(),
+                "Lỗi: Chọn một dòng trên bảng hoặc nhập ID lịch đăng cần xóa.",
+            )
+        from html import escape as _esc
+        return (
+            gr.update(visible=False),
+            gr.update(visible=True),
+            f'<span class="wpa-confirm-label">Xóa vĩnh viễn lịch #{_esc(jid)}?</span>',
+            f"Bấm 'Xác nhận xóa' để xóa lịch #{jid}.",
+        )
+
+    def _on_cancel_delete_job():
+        return gr.update(visible=True), gr.update(visible=False), "Đã hủy xóa lịch."
+
+    def _on_confirm_delete_job(job_id_raw: str):
+        df, msg = handle_delete_job(job_id_raw)
+        return df, msg, gr.update(visible=True), gr.update(visible=False)
+
     multi_box.expand(fn=lambda: gr.update(choices=_job_choices(), value=[]), outputs=[job_pick])
     multi_btn.click(
         fn=handle_batch_jobs, inputs=[job_pick, multi_action, multi_confirm],
         outputs=[jobs_table, multi_status, job_pick],
     )
 
-    tax = tr.build_taxonomy_widgets(
-        "#### 🏷️ Danh mục & Tag của lịch đăng\n"
-        "*Bấm vào một dòng trong bảng (hoặc nhập ID ở trên) rồi chỉnh. Chỉ sửa được khi lịch còn **chờ**; "
-        "thay đổi được lưu ngay và áp dụng khi đến giờ đăng.*",
-        with_site_picker=True,
-        initial_status=tr.NO_JOB_MSG,
-    )
-    tax_outputs = [tax["categories"], tax["tags"], tax["status"]]
-
-    # Events
-    refresh_btn.click(
-        fn=fetch_scheduler_data,
-        inputs=[],
-        outputs=[jobs_table],
-    )
-
-    cancel_btn.click(
-        fn=handle_cancel_job,
-        inputs=[job_id_input],
-        outputs=[jobs_table, action_status],
-    )
-
+    refresh_btn.click(fn=fetch_scheduler_data, inputs=[], outputs=[jobs_table])
+    cancel_btn.click(fn=handle_cancel_job, inputs=[job_id_input], outputs=[jobs_table, action_status])
     delete_btn.click(
-        fn=handle_delete_job,
+        fn=_on_request_delete_job,
         inputs=[job_id_input],
-        outputs=[jobs_table, action_status],
+        outputs=[delete_btn, confirm_delete_row, confirm_delete_label, action_status],
+    )
+    cancel_delete_btn.click(
+        fn=_on_cancel_delete_job,
+        inputs=[],
+        outputs=[delete_btn, confirm_delete_row, action_status],
+    )
+    confirm_delete_btn.click(
+        fn=_on_confirm_delete_job,
+        inputs=[job_id_input],
+        outputs=[jobs_table, action_status, delete_btn, confirm_delete_row],
     )
 
     def _on_row_select(evt: gr.SelectData):
-        """Bấm vào dòng -> điền ID lịch đăng (cột đầu tiên)."""
         try:
             row = evt.row_value
             return str(row[0]) if row else gr.update()
@@ -178,7 +232,6 @@ def build_tab_scheduler() -> dict:
     job_id_input.submit(fn=tr.sched_load, inputs=[job_id_input], outputs=[tax["site"], *tax_outputs])
     job_id_input.blur(fn=tr.sched_load, inputs=[job_id_input], outputs=[tax["site"], *tax_outputs])
     tax["site"].input(fn=tr.sched_site_change, inputs=[job_id_input, tax["site"]], outputs=tax_outputs)
-    # Lưu xong mới làm mới bảng (chuỗi .then) để cột "Danh mục & Tag" luôn khớp dữ liệu vừa lưu
     tax["categories"].input(
         fn=tr.sched_save_categories, inputs=[tax["categories"], job_id_input, tax["site"]], outputs=[tax["status"]]
     ).then(fn=fetch_scheduler_data, inputs=[], outputs=[jobs_table])

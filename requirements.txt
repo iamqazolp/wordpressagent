@@ -38,6 +38,7 @@ tzdata; sys_platform == "win32"
 # Utils
 python-dotenv==1.2.3
 
-# Image Processing
+# Image Processing & Local AI Upscaler
 pillow==12.3.0
+onnxruntime>=1.20.0
 # rembg>=2.0.50  # Tuy chon: cai khi muon dung tinh nang tach nen AI local (pip install rembg)

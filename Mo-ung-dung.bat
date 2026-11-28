@@ -1,6 +1,14 @@
 @echo off
-rem Du phong neu bam dup WordPressAgent.pyw khong mo: file nay mo no roi tu dong dong (khong de lai cua so den).
+rem Mo cua so khoi dong WordPress Agent (uu tien Python nhung di kem bo cai, khong can cai Python rieng).
 cd /d "%~dp0"
+if exist "%~dp0runtime\pythonw.exe" (
+  start "" "%~dp0runtime\pythonw.exe" "%~dp0WordPressAgent.pyw"
+  exit /b 0
+)
+if exist "%~dp0runtime\python.exe" (
+  start "" "%~dp0runtime\python.exe" "%~dp0WordPressAgent.pyw"
+  exit /b 0
+)
 where pyw >nul 2>nul
 if %errorlevel%==0 (
   start "" pyw -3 WordPressAgent.pyw

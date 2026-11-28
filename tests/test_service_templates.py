@@ -73,21 +73,21 @@ def test_delete_rules(seeded):
 # ── lớp UI giữ nguyên hợp đồng cũ ───────────────────────────────────────────
 
 def test_ui_select_save_delete(seeded):
-    assert ui.on_select_template("➕ Tạo mới") == ("", "general", "", False, "")
+    assert ui.on_select_template("Tạo mới") == ("", "general", "", False, "")
     assert ui.on_select_template("A") == ("A", "general", "aaa", True, "")
-    assert ui.on_select_template("ghost")[4] == "❌ Không tìm thấy template."
+    assert ui.on_select_template("ghost")[4] == "Lỗi: Không tìm thấy template."
 
-    msg, drop, val, create_drop = ui.handle_save_template("", "general", "x", False, "➕ Tạo mới")
-    assert msg == "❌ Tên template không được để trống."
+    msg, drop, val, create_drop = ui.handle_save_template("", "general", "x", False, "Tạo mới")
+    assert msg == "Lỗi: Tên template không được để trống."
 
-    msg, drop, val, create_drop = ui.handle_save_template("N", "custom", "n", False, "➕ Tạo mới")
-    assert msg == "✅ Đã tạo template thành công." and val == "N"
-    assert drop.choices[0][0] == "➕ Tạo mới" and ("N", "N") in drop.choices
+    msg, drop, val, create_drop = ui.handle_save_template("N", "custom", "n", False, "Tạo mới")
+    assert msg == "Đã tạo template." and val == "N"
+    assert drop.choices[0][0] == "Tạo mới" and ("N", "N") in drop.choices
     assert create_drop.choices[0][0] == "(Mặc định)"
 
     msg, *_ = ui.handle_save_template("N", "custom", "n2", False, "N")
-    assert msg == "✅ Đã cập nhật template thành công."
+    assert msg == "Đã cập nhật template."
 
     msg, drop, val, _ = ui.handle_delete_template("N")
-    assert msg == "✅ Đã xóa template thành công." and val == "➕ Tạo mới"
-    assert ui.handle_delete_template("➕ Tạo mới")[0] == "❌ Vui lòng chọn một template để xóa."
+    assert msg == "Đã xóa template." and val == "Tạo mới"
+    assert ui.handle_delete_template("Tạo mới")[0] == "Lỗi: Vui lòng chọn một template để xóa."

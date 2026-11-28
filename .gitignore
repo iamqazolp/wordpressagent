@@ -46,3 +46,13 @@ dist/
 backups/
 logs/
 
+# Công cụ phát triển cục bộ (không đẩy lên Git)
+.agent/
+.agents/
+.claude/
+.impeccable/
+.local-notes/
+architecture.html
+installer/windows/staging/
+installer/windows/output/
+

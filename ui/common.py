@@ -50,3 +50,24 @@ def extract_id_from_choice(choice_str: str | None) -> int | None:
         return int(id_part)
     except Exception:
         return None
+
+
+def friendly_error(exc: Exception, fallback: str = "Đã xảy ra lỗi không mong muốn. Vui lòng thử lại.") -> str:
+    """Chuyển exception kỹ thuật thành thông báo ngắn gọn, dễ hiểu cho người dùng cuối."""
+    raw = str(exc or "").strip()
+    low = raw.lower()
+    if any(k in low for k in ("timed out", "timeout", "readtimeout", "connecttimeout")):
+        return "Kết nối quá hạn. Kiểm tra mạng hoặc thử lại sau ít giây."
+    if any(k in low for k in ("connectionerror", "connection refused", "name or service not known", "nodename nor servname")):
+        return "Không thể kết nối tới máy chủ. Kiểm tra lại URL và kết nối mạng."
+    if "401" in low or "unauthorized" in low:
+        return "Lỗi xác thực (401). Kiểm tra lại khóa API hoặc WP App Password trong Cài đặt."
+    if "403" in low or "forbidden" in low:
+        return "Không đủ quyền thực hiện (403). Kiểm tra quyền tài khoản WordPress."
+    if "404" in low or "not found" in low:
+        return "Không tìm thấy tài nguyên trên máy chủ (404)."
+    if "file not found" in low or "no such file" in low:
+        return "Không tìm thấy tệp trên máy. Hãy tải lại tệp và thử lại."
+    if raw and len(raw) <= 140 and "\n" not in raw and "Traceback" not in raw and "<" not in raw:
+        return raw
+    return fallback

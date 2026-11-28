@@ -33,16 +33,16 @@ from services.taxonomy import (
 
 logger = logging.getLogger(__name__)
 
-NO_JOB_MSG = "ℹ️ Chọn một lịch đăng (bấm vào dòng trong bảng hoặc nhập ID) để xem/sửa danh mục và tag."
-LOCKED_MSG = "🔒 Lịch này không còn ở trạng thái **chờ** nên không thể sửa danh mục/tag."
+NO_JOB_MSG = "Chọn một lịch đăng (bấm vào dòng trong bảng hoặc nhập ID) để xem/sửa danh mục và tag."
+LOCKED_MSG = "Lịch này không còn ở trạng thái **chờ** nên không thể sửa danh mục/tag."
 
 STATUS_LABELS = {
-    "pending": "⏳ Đang chờ",
-    "running": "⚡ Đang đăng...",
-    "completed": "✅ Hoàn tất",
-    "partially_completed": "⚠️ Xong một phần",
-    "failed": "❌ Thất bại",
-    "cancelled": "🚫 Đã hủy",
+    "pending": "Đang chờ",
+    "running": "Đang đăng...",
+    "completed": "Hoàn tất",
+    "partially_completed": "Xong một phần",
+    "failed": "Thất bại",
+    "cancelled": "Đã hủy",
 }
 
 
@@ -238,11 +238,11 @@ def _job_context(db, job_id_raw, site: str | None):
         return None, NO_JOB_MSG
     job = crud.get_scheduled_post(db, job_id)
     if not job:
-        return None, f"❌ Không tìm thấy lịch đăng #{job_id}."
+        return None, f"Không tìm thấy lịch đăng #{job_id}."
     if job.status != "pending":
         return job, LOCKED_MSG
     if site is not None and site not in _job_sites(job):
-        return job, "❌ Website này không thuộc lịch đăng đang chọn."
+        return job, "Website này không thuộc lịch đăng đang chọn."
     return job, None
 
 
@@ -268,16 +268,16 @@ def job_controls(job_id_raw) -> TaxControls:
         with session_scope() as db:
             job = crud.get_scheduled_post(db, job_id)
             if not job:
-                return TaxControls.empty(f"❌ Không tìm thấy lịch đăng #{job_id}.")
+                return TaxControls.empty(f"Không tìm thấy lịch đăng #{job_id}.")
             sites = _job_sites(job)
             if not sites:
-                return TaxControls.empty("ℹ️ Lịch này không có website nào.")
+                return TaxControls.empty("Lịch này không có website nào.")
             c = _job_controls(db, job, sites[0])
             c.sites, c.site = sites, sites[0]
             return c
     except Exception as e:
         logger.exception("Lỗi nạp danh mục cho lịch đăng")
-        return TaxControls.unchanged(f"⚠️ Không nạp được: {e}")
+        return TaxControls.unchanged(f"Không nạp được: {e}")
 
 
 def job_site_controls(job_id_raw, site: str) -> TaxControls:
@@ -288,11 +288,11 @@ def job_site_controls(job_id_raw, site: str) -> TaxControls:
         with session_scope() as db:
             job = crud.get_scheduled_post(db, job_id)
             if not job or site not in _job_sites(job):
-                return TaxControls.empty("❌ Website không thuộc lịch đăng này.")
+                return TaxControls.empty("Website không thuộc lịch đăng này.")
             return _job_controls(db, job, site)
     except Exception as e:
         logger.exception("Lỗi đổi website trong lịch đăng")
-        return TaxControls.unchanged(f"⚠️ Lỗi: {e}")
+        return TaxControls.unchanged(f"Lỗi: {e}")
 
 
 def save_job_categories(selected, job_id_raw, site: str) -> str:
@@ -303,10 +303,10 @@ def save_job_categories(selected, job_id_raw, site: str) -> str:
                 return err
             ids = normalize_category_ids(selected)
             _write_job_art(db, job, site, category_ids=ids)
-            return f"💾 Đã lưu {len(ids)} danh mục cho lịch #{job.id} · {site}."
+            return f"Đã lưu {len(ids)} danh mục cho lịch #{job.id} · {site}."
     except Exception as e:
         logger.exception("Lỗi lưu danh mục của lịch đăng")
-        return f"❌ Không lưu được danh mục: {e}"
+        return f"Không lưu được danh mục: {e}"
 
 
 def save_job_tags(text: str, job_id_raw, site: str) -> str:
@@ -317,10 +317,10 @@ def save_job_tags(text: str, job_id_raw, site: str) -> str:
                 return err
             tags = parse_tags(text)
             _write_job_art(db, job, site, tags=tags)
-            return f"💾 Đã lưu {len(tags)} tag cho lịch #{job.id} · {site}."
+            return f"Đã lưu {len(tags)} tag cho lịch #{job.id} · {site}."
     except Exception as e:
         logger.exception("Lỗi lưu tag của lịch đăng")
-        return f"❌ Không lưu được tag: {e}"
+        return f"Không lưu được tag: {e}"
 
 
 def suggest_for_job(job_id_raw, site: str) -> TaxControls:
@@ -333,13 +333,13 @@ def suggest_for_job(job_id_raw, site: str) -> TaxControls:
             result = taxonomy_svc._suggest_for_site(db, art, site, job.post_type, allow_network=True)
             if "error" in result:
                 c = _job_controls(db, job, site)
-                c.status = f"⚠️ AI chưa gợi ý được ({result['error']}). Bạn vẫn có thể chọn tay.\n\n{c.status}"
+                c.status = f"AI chưa gợi ý được ({result['error']}). Bạn vẫn có thể chọn tay.\n\n{c.status}"
                 return c
             _write_job_art(db, job, site, category_ids=normalize_category_ids(art["category_ids"]), tags=art["tags"])
             return _job_controls(db, job, site, taxonomy_svc.ai_note(result, f"lịch #{job.id} · {site}"))
     except Exception as e:
         logger.exception("Lỗi AI gợi ý cho lịch đăng")
-        return TaxControls.unchanged(f"❌ Lỗi: {e}")
+        return TaxControls.unchanged(f"Lỗi: {e}")
 
 
 def sync_for_job(job_id_raw, site: str) -> TaxControls:
@@ -352,7 +352,7 @@ def sync_for_job(job_id_raw, site: str) -> TaxControls:
             return _job_controls(db, job, site, sync_report_text(report, scope_of(job.post_type)))
     except Exception as e:
         logger.exception("Lỗi làm mới danh mục")
-        return TaxControls.unchanged(f"❌ Lỗi làm mới danh mục: {e}")
+        return TaxControls.unchanged(f"Lỗi làm mới danh mục: {e}")
 
 
 def schedule_post_per_site(

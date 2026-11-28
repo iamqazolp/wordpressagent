@@ -9,17 +9,23 @@ from __future__ import annotations
 import concurrent.futures
 
 import json
+import unicodedata
 from collections.abc import Collection
-from dataclasses import dataclass
-from datetime import datetime
+from dataclasses import dataclass, field
+from datetime import date, datetime
 from pathlib import Path
+
+from sqlalchemy import asc, desc, func, or_
+from sqlalchemy.orm import defer, joinedload
 
 from core import pipeline
 from core.timeutil import now_vn
 from db import crud
 from db.database import session_scope
+from db.models import PostHistory
 from services import images as images_svc
 from services import taxonomy as taxonomy_svc
+from services.dashboard import parse_date_input
 from services.errors import PublishError, ServiceError
 
 # Nhóm trạng thái dùng cho bộ lọc (giá trị `status` trong DB)
@@ -41,9 +47,17 @@ class PostRow:
     sale_price: str
     category_ids: list[int]
     tags: list[str]
-    taxonomy_summary: str        # '📂 A, B · 🏷️ t1' hoặc '-'
+    taxonomy_summary: str        # 'A, B · Tag: t1' hoặc '-'
     created_at: datetime | None
     wp_post_url: str
+    sync_state: str = "local"
+    wp_post_id: str = ""
+    wp_modified_gmt: str = ""
+    slug: str = ""
+    sku: str = ""
+    stock_status: str = ""
+    remote_images: list[dict] = field(default_factory=list)
+    builder_hint: str = ""
 
 
 @dataclass(frozen=True)
@@ -68,6 +82,13 @@ class PostDetail:
     created_at: datetime | None
     published_at: datetime | None
     wp_post_id: str = ""             # rỗng nếu chưa đăng/liên kết với bài WP nào
+    sync_state: str = "local"
+    wp_modified_gmt: str = ""
+    slug: str = ""
+    sku: str = ""
+    stock_status: str = ""
+    remote_images: list[dict] = field(default_factory=list)
+    builder_hint: str = ""
 
 
 @dataclass(frozen=True)
@@ -88,6 +109,31 @@ class PublishOutcome:
 def _image_paths(h) -> list[str]:
     paths = taxonomy_svc.loads_list(h.image_paths_json)
     return [str(p) for p in paths]
+
+
+def _remote_images(h) -> list[dict]:
+    raw = getattr(h, "remote_images_json", None) or "[]"
+    try:
+        data = json.loads(raw)
+    except (TypeError, ValueError):
+        return []
+    if not isinstance(data, list):
+        return []
+    out: list[dict] = []
+    for item in data:
+        if isinstance(item, dict) and item.get("url"):
+            out.append({
+                "id": item.get("id"),
+                "url": str(item.get("url") or ""),
+                "alt": str(item.get("alt") or ""),
+                "role": str(item.get("role") or "inline"),
+            })
+    return out
+
+
+def _fold_search(text: str) -> str:
+    t = unicodedata.normalize("NFKD", (text or "").replace("đ", "d").replace("Đ", "D"))
+    return "".join(c for c in t if not unicodedata.combining(c)).casefold()
 
 
 def _detail(h) -> PostDetail:
@@ -113,47 +159,172 @@ def _detail(h) -> PostDetail:
         created_at=h.created_at,
         published_at=h.published_at,
         wp_post_id=h.wp_post_id or "",
+        sync_state=(getattr(h, "sync_state", None) or "local"),
+        wp_modified_gmt=getattr(h, "wp_modified_gmt", None) or "",
+        slug=getattr(h, "slug", None) or "",
+        sku=getattr(h, "sku", None) or "",
+        stock_status=getattr(h, "stock_status", None) or "",
+        remote_images=_remote_images(h),
+        builder_hint=getattr(h, "builder_hint", None) or "",
     )
+
+
+def count_total_posts(site_name: str | None = None) -> int:
+    """Tổng số bài viết trong kho (toàn bộ hoặc theo 1 website)."""
+    with session_scope() as db:
+        q = db.query(func.count(PostHistory.id))
+        if site_name:
+            site = crud.get_site_by_name(db, site_name)
+            if not site:
+                return 0
+            q = q.filter(PostHistory.site_id == site.id)
+        return int(q.scalar() or 0)
+
+
+count_posts = count_total_posts
 
 
 def list_posts(
     site_name: str | None = None,
     statuses: Collection[str] | None = None,
     limit: int = 200,
+    search: str = "",
+    sync_states: Collection[str] | None = None,
+    category_id: int | None = None,
+    post_type: str | None = None,
+    missing_images: bool = False,
+    missing_category: bool = False,
+    sort_by: str = "newest",
+    date_from: date | datetime | str | None = None,
+    date_to: date | datetime | str | None = None,
 ) -> list[PostRow]:
-    """Bài mới nhất trước. `site_name` rỗng = mọi website; `statuses` rỗng = mọi trạng thái."""
+    """Liệt kê bài viết từ SQLite với bộ lọc tức thời trước LIMIT."""
     with session_scope() as db:
-        site_id = None
+        query = db.query(PostHistory).options(defer(PostHistory.raw_html), joinedload(PostHistory.site))
+
         if site_name:
             site = crud.get_site_by_name(db, site_name)
-            site_id = site.id if site else -1
+            if not site:
+                return []
+            query = query.filter(PostHistory.site_id == site.id)
+
+        if statuses:
+            query = query.filter(PostHistory.status.in_(list(statuses)))
+
+        if sync_states:
+            state_list = [str(s) for s in sync_states if s]
+            if state_list:
+                if "local" in state_list:
+                    query = query.filter(
+                        or_(
+                            PostHistory.sync_state.in_(state_list),
+                            PostHistory.sync_state.is_(None),
+                            PostHistory.sync_state == "",
+                        )
+                    )
+                else:
+                    query = query.filter(PostHistory.sync_state.in_(state_list))
+
+        parsed_from = parse_date_input(date_from)
+        parsed_to = parse_date_input(date_to)
+        if parsed_from is not None:
+            start_dt = datetime.combine(parsed_from, datetime.min.time())
+            query = query.filter(PostHistory.created_at >= start_dt)
+        if parsed_to is not None:
+            end_dt = datetime.combine(parsed_to, datetime.max.time())
+            query = query.filter(PostHistory.created_at <= end_dt)
+
+        if sort_by == "oldest":
+            query = query.order_by(asc(PostHistory.created_at), asc(PostHistory.id))
+        elif sort_by == "wp_modified":
+            query = query.order_by(
+                desc(func.coalesce(PostHistory.wp_modified_gmt, "")),
+                desc(PostHistory.created_at),
+                desc(PostHistory.id),
+            )
+        elif sort_by == "title_asc":
+            query = query.order_by(
+                func.lower(func.coalesce(PostHistory.title, PostHistory.product_name, "")),
+                asc(PostHistory.id),
+            )
+        else:
+            query = query.order_by(desc(PostHistory.created_at), desc(PostHistory.id))
+
+        search_q = (search or "").strip()
+        search_cf = search_q.casefold()
+        search_folded = _fold_search(search_q)
+        target_scope = taxonomy_svc.scope_of(post_type) if post_type else None
+        needs_py_filter = bool(
+            search_q or category_id is not None or target_scope or missing_images or missing_category
+        )
+
+        if not needs_py_filter:
+            posts = query.limit(limit).all()
+        else:
+            posts = query.all()
+
         rows: list[PostRow] = []
         tax_cache: dict = {}  # tên danh mục theo (site, loại) — tránh truy vấn lặp cho từng dòng
-        posts = crud.get_post_history(db, site_id=site_id, limit=limit, statuses=list(statuses or []), light=True)
         for h in posts:
-            # Không dùng _detail(): danh sách không cần HTML đầy đủ hay kiểm tra từng file ảnh trên đĩa
-            site = h.site.name if h.site else "Unknown"
-            post_type = h.post_type or "product"
+            h_post_type = h.post_type or "product"
+            if target_scope and taxonomy_svc.scope_of(h_post_type) != target_scope:
+                continue
+
+            if search_q:
+                haystack = " ".join(
+                    [
+                        h.title or "",
+                        h.product_name or "",
+                        h.wp_post_id or "",
+                        getattr(h, "sku", None) or "",
+                        getattr(h, "slug", None) or "",
+                    ]
+                )
+                if search_cf not in haystack.casefold() and search_folded not in _fold_search(haystack):
+                    continue
+
             category_ids = taxonomy_svc.normalize_category_ids(taxonomy_svc.loads_list(h.category_ids_json))
+            if category_id is not None and int(category_id) not in category_ids:
+                continue
+            if missing_category and category_ids:
+                continue
+
+            local_imgs = _image_paths(h)
+            remote_imgs = _remote_images(h)
+            total_images = len(local_imgs) + len(remote_imgs)
+            if missing_images and total_images > 0:
+                continue
+
+            site_label = h.site.name if h.site else "Unknown"
             tags = [str(t) for t in taxonomy_svc.loads_list(h.tags_json)]
             rows.append(PostRow(
                 id=h.id,
                 product_name=h.product_name or "",
                 title=h.title or "",
-                site_name=site,
-                post_type=post_type,
+                site_name=site_label,
+                post_type=h_post_type,
                 status=h.status or "",
-                image_count=len(_image_paths(h)),
+                image_count=total_images,
                 regular_price=h.regular_price or "",
                 sale_price=h.sale_price or "",
                 category_ids=category_ids,
                 tags=tags,
                 taxonomy_summary=taxonomy_svc.summarize_selection(
-                    db, site, taxonomy_svc.scope_of(post_type), category_ids, tags, tax_cache
+                    db, site_label, taxonomy_svc.scope_of(h_post_type), category_ids, tags, tax_cache
                 ),
                 created_at=h.created_at,
                 wp_post_url=h.wp_post_url or "",
+                sync_state=(getattr(h, "sync_state", None) or "local"),
+                wp_post_id=h.wp_post_id or "",
+                wp_modified_gmt=getattr(h, "wp_modified_gmt", None) or "",
+                slug=getattr(h, "slug", None) or "",
+                sku=getattr(h, "sku", None) or "",
+                stock_status=getattr(h, "stock_status", None) or "",
+                remote_images=remote_imgs,
+                builder_hint=getattr(h, "builder_hint", None) or "",
             ))
+            if len(rows) >= limit:
+                break
         return rows
 
 
@@ -171,10 +342,13 @@ def save_post_edits(
     sale_price: str,
     raw_html: str,
     new_image_paths: list[str] | None = None,
+    slug: str | None = None,
+    sku: str | None = None,
+    stock_status: str | None = None,
 ) -> PostDetail:
     """
     Lưu nội dung/giá/ảnh. new_image_paths: None = giữ nguyên ảnh cũ; danh sách (kể cả rỗng) = thay thế
-    toàn bộ ảnh của bài bằng danh sách này. Trả bài sau khi lưu.
+    toàn bộ ảnh của bài bằng danh sách này. Nếu bài đã liên kết WP thì đánh dấu sync_state='local_edited'.
     """
     with session_scope() as db:
         h = crud.get_post_history_by_id(db, post_id)
@@ -187,8 +361,19 @@ def save_post_edits(
         h.raw_html = raw_html.strip()
         if new_image_paths is not None:
             h.image_paths_json = json.dumps(images_svc.persist_images(new_image_paths), ensure_ascii=False)
+        if slug is not None:
+            h.slug = slug.strip()
+        if sku is not None:
+            h.sku = sku.strip()
+        if stock_status is not None:
+            h.stock_status = stock_status.strip()
+        if (h.wp_post_id or "").strip():
+            h.sync_state = "local_edited"
         db.commit()
         return _detail(h)
+
+
+update_saved_post = save_post_edits
 
 
 def delete_post(post_id: int) -> None:
@@ -272,6 +457,7 @@ def publish_saved_post(
         h.post_type = post_type
         h.wp_post_id = str(res.get("post_id", ""))
         h.wp_post_url = res.get("post_url")
+        h.sync_state = "synced"
         h.published_at = now_vn()
         h.error_message = None
         db.commit()
@@ -394,6 +580,7 @@ def publish_saved_batch(post_ids: list[int], post_status: str) -> list[BatchItem
                 h.status = "published" if post_status == "publish" else "draft"
                 h.wp_post_id = str(res.get("post_id", ""))
                 h.wp_post_url = res.get("post_url")
+                h.sync_state = "synced"
                 h.published_at = now_vn()
                 h.error_message = None
         db.commit()
@@ -415,7 +602,7 @@ def publish_saved_batch(post_ids: list[int], post_status: str) -> list[BatchItem
         else:
             post_url = res.get("post_url") or ""
             img_warn = res.get("image_warning")
-            note = post_url + (f" ⚠️ {img_warn}" if img_warn else "")
+            note = post_url + (f" (Cảnh báo: {img_warn})" if img_warn else "")
             out.append(BatchItem(pid, prod_name, site_name, True, note))
 
     return out

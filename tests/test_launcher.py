@@ -320,3 +320,45 @@ def test_run_scripts_check_requirements_before_start():
     root = Path(__file__).resolve().parent.parent
     assert "install_deps.py --if-needed" in (root / "run.bat").read_text(encoding="utf-8")
     assert "install_deps.py --if-needed" in (root / "run.sh").read_text(encoding="utf-8")
+
+
+# ── Bản đóng gói Windows 1-click kèm Python nhúng (runtime/) ─────────────────
+
+def test_bundled_runtime_python_skips_install_and_is_preferred(tmp_path, monkeypatch):
+    monkeypatch.setattr(core, "is_windows", lambda: True)
+    (tmp_path / "requirements.txt").write_text("gradio==6.28.0\n", encoding="utf-8")
+    assert not core.is_bundled(tmp_path)
+    assert core.runtime_python(tmp_path) == core.venv_python(tmp_path)
+    assert core.needs_install(tmp_path)
+
+    emb = core.embedded_python(tmp_path)
+    assert emb.parts[-2:] == ("runtime", "python.exe")
+    emb.parent.mkdir(parents=True)
+    emb.write_text("", encoding="utf-8")
+
+    assert core.is_bundled(tmp_path)
+    assert core.runtime_python(tmp_path) == emb
+    assert not core.needs_install(tmp_path)
+    assert core.AppRunner(tmp_path).python == str(emb)
+
+
+def test_windows_batch_launchers_prefer_bundled_runtime():
+    root = Path(__file__).resolve().parent.parent
+    assert r"runtime\pythonw.exe" in (root / "Mo-ung-dung.bat").read_text(encoding="utf-8")
+    assert r"runtime\python.exe" in (root / "run.bat").read_text(encoding="utf-8")
+    assert r"runtime\python.exe" in (root / "backup.bat").read_text(encoding="utf-8")
+
+
+def test_windows_stage_bundle_source_only_clean_and_no_secret_leak(tmp_path):
+    from installer.windows import stage_bundle
+
+    staging = tmp_path / "staging"
+    staged = stage_bundle.stage_source_files(stage_bundle.ROOT, staging)
+    assert len(staged) > 20
+    assert (staging / "app.py").is_file()
+    assert (staging / "app.ico").is_file()
+    assert (staging / "wp-plugin" / "wpa-media-replace" / "wpa-media-replace.php").is_file()
+    assert not (staging / ".env").exists()
+    assert not (staging / "config" / "sites.json").exists()
+    assert not (staging / "tests").exists()
+    assert not (staging / "data" / "wordpress_agent.db").exists()

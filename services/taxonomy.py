@@ -52,7 +52,7 @@ def _label_map(db, site_name: str, scope: str, cache: dict | None = None) -> dic
 
 
 def summarize_selection(db, site_name: str, scope: str, category_ids: list, tags: list, cache: dict | None = None) -> str:
-    """'📂 A, B · 🏷️ t1, t2' — tên danh mục tra từ cache; id lạ hiện '#id'. Trống -> '-'."""
+    """'A, B · Tag: t1, t2' — tên danh mục tra từ cache; id lạ hiện '#id'. Trống -> '-'."""
     labels = _label_map(db, site_name, scope, cache)
     cats = []
     for c in category_ids or []:
@@ -63,9 +63,9 @@ def summarize_selection(db, site_name: str, scope: str, category_ids: list, tags
         cats.append(labels.get(cid) or f"#{cid}")
     parts = []
     if cats:
-        parts.append("📂 " + ", ".join(cats))
+        parts.append(", ".join(cats))
     if tags:
-        parts.append("🏷️ " + ", ".join(str(t) for t in tags))
+        parts.append("Tag: " + ", ".join(str(t) for t in tags))
     return " · ".join(parts) if parts else "-"
 
 
@@ -80,9 +80,9 @@ from db.database import session_scope
 
 logger = logging.getLogger(__name__)
 
-NO_ARTICLE_MSG = "ℹ️ Tạo bài viết trước để chọn danh mục và tag."
-NO_POST_MSG = "ℹ️ Chọn một bài viết để xem/sửa danh mục và tag."
-POST_NOT_FOUND_MSG = "❌ Không tìm thấy bài viết."
+NO_ARTICLE_MSG = "Tạo bài viết trước để chọn danh mục và tag."
+NO_POST_MSG = "Chọn một bài viết để xem/sửa danh mục và tag."
+POST_NOT_FOUND_MSG = "Không tìm thấy bài viết."
 
 
 @dataclass
@@ -141,21 +141,21 @@ def controls_with_warnings(db, art: dict, site: str, post_type: str, extra: str 
     if saved_ids and saved_scope is not None and saved_scope != scope:
         names = {"product": "sản phẩm WooCommerce", "post": "bài viết Blog"}
         notes.append(
-            f"⚠️ Danh mục đã lưu thuộc loại **{names.get(saved_scope, saved_scope)}** nên **không áp dụng** cho loại "
+            f"Cảnh báo: Danh mục đã lưu thuộc loại **{names.get(saved_scope, saved_scope)}** nên **không áp dụng** cho loại "
             f"**{names.get(scope, scope)}** đang chọn — hãy chọn lại danh mục cho loại này."
         )
     else:
         valid = {cid for _, cid in taxonomy_service.get_category_choices(db, site, scope)}
         missing = [i for i in saved_ids if i not in valid]
         if saved_ids and missing:
-            notes.append(f"⚠️ Danh mục đã lưu không còn trong danh sách của website: {', '.join('#' + str(i) for i in missing)}.")
+            notes.append(f"Cảnh báo: Danh mục đã lưu không còn trong danh sách của website: {', '.join('#' + str(i) for i in missing)}.")
     c = _controls(db, art, site, post_type, "\n\n".join(notes))
     c.interactive = interactive
     return c
 
 
 def ensure_cache_once(db, site_id: int, site_name: str, scope: str) -> None:
-    """Lần đầu xem site chưa từng đồng bộ danh mục -> đồng bộ 1 lần (lỗi mạng chỉ bỏ qua, có nút 🔄)."""
+    """Lần đầu xem site chưa từng đồng bộ danh mục -> đồng bộ 1 lần (lỗi mạng chỉ bỏ qua)."""
     try:
         if crud.get_categories_fetched_at(db, site_id, scope) is None:
             taxonomy_service.sync_site_categories(db, site_name, (scope,))
@@ -167,10 +167,10 @@ def sync_report_text(report: dict, scope: str) -> str:
     lines = []
     for sc, label in (("product", "WooCommerce"), ("post", "Blog")):
         r = report[sc]
-        lines.append(f"- {label}: ✅ {r['count']} danh mục" if r["ok"] else f"- {label}: ❌ {r['error']}")
+        lines.append(f"- {label}: {r['count']} danh mục" if r["ok"] else f"- {label}: Lỗi {r['error']}")
     extra = "**Kết quả làm mới:**\n" + "\n".join(lines)
     if not report[scope]["ok"]:
-        extra += "\n\n⚠️ Đang dùng danh mục cũ (nếu có) cho loại nội dung hiện tại."
+        extra += "\n\nĐang dùng danh mục cũ (nếu có) cho loại nội dung hiện tại."
     return extra
 
 
@@ -191,7 +191,7 @@ def _suggest_for_site(db, art: dict, site: str, post_type: str, allow_network: b
 
 
 def ai_note(result: dict, what: str, tail: str = "hãy kiểm tra lại") -> str:
-    note = f"🤖 Đã điền và **lưu** gợi ý của AI cho {what} — {tail}."
+    note = f"Đã điền và **lưu** gợi ý của AI cho {what} — {tail}."
     if not result["category_ids"]:
         note += " (AI không thấy danh mục nào thật sự phù hợp.)"
     return note
@@ -207,7 +207,7 @@ def article_controls(articles_state: dict | None, site: str, post_type: str) -> 
             return _controls(db, articles_state[site], site, post_type)
     except Exception as e:
         logger.exception("Lỗi nạp danh mục")
-        return TaxControls.unchanged(f"⚠️ Không nạp được danh mục: {e}")
+        return TaxControls.unchanged(f"Không nạp được danh mục: {e}")
 
 
 def set_article_categories(articles_state: dict | None, site: str, selected, post_type: str) -> None:
@@ -234,7 +234,7 @@ def sync_article_categories(articles_state: dict | None, site: str, post_type: s
             return _controls(db, articles_state[site], site, post_type, extra)
     except Exception as e:
         logger.exception("Lỗi làm mới danh mục")
-        return TaxControls.unchanged(f"❌ Lỗi làm mới danh mục: {e}")
+        return TaxControls.unchanged(f"Lỗi làm mới danh mục: {e}")
 
 
 def suggest_for_article(articles_state: dict | None, site: str, post_type: str) -> TaxControls:
@@ -247,15 +247,15 @@ def suggest_for_article(articles_state: dict | None, site: str, post_type: str) 
             result = _suggest_for_site(db, art, site, post_type, allow_network=True)
             if "error" in result:
                 c = _controls(db, art, site, post_type)
-                c.status = f"⚠️ AI chưa gợi ý được ({result['error']}). Bạn vẫn có thể chọn tay.\n\n{c.status}"
+                c.status = f"AI chưa gợi ý được ({result['error']}). Bạn vẫn có thể chọn tay.\n\n{c.status}"
                 return c
-            note = "🤖 Đã điền gợi ý của AI — hãy kiểm tra lại trước khi đăng."
+            note = "Đã điền gợi ý của AI — hãy kiểm tra lại trước khi đăng."
             if not result["category_ids"]:
                 note += " (AI không thấy danh mục nào thật sự phù hợp.)"
             return _controls(db, art, site, post_type, note)
     except Exception as e:
         logger.exception("Lỗi AI gợi ý danh mục")
-        return TaxControls.unchanged(f"❌ Lỗi: {e}")
+        return TaxControls.unchanged(f"Lỗi: {e}")
 
 
 def autofill(articles_state: dict | None, post_type: str) -> dict | None:
@@ -302,7 +302,7 @@ def history_controls(post_id: int | None, post_type_label: str) -> TaxControls:
             return controls_with_warnings(db, _history_art(h), h.site.name, post_type_label)
     except Exception as e:
         logger.exception("Lỗi nạp danh mục cho bài đã lưu")
-        return TaxControls.unchanged(f"⚠️ Không nạp được danh mục: {e}")
+        return TaxControls.unchanged(f"Không nạp được danh mục: {e}")
 
 
 def save_history_categories(post_id: int | None, selected, post_type_label: str) -> str:
@@ -317,10 +317,10 @@ def save_history_categories(post_id: int | None, selected, post_type_label: str)
             h.category_ids_json = json.dumps(normalize_category_ids(selected))
             h.post_type = scope_of(post_type_label)
             db.commit()
-            return f"💾 Đã lưu {len(normalize_category_ids(selected))} danh mục cho bài #{post_id}."
+            return f"Đã lưu {len(normalize_category_ids(selected))} danh mục cho bài #{post_id}."
     except Exception as e:
         logger.exception("Lỗi lưu danh mục")
-        return f"❌ Không lưu được danh mục: {e}"
+        return f"Không lưu được danh mục: {e}"
 
 
 def save_history_tags(post_id: int | None, text: str) -> str:
@@ -334,10 +334,10 @@ def save_history_tags(post_id: int | None, text: str) -> str:
             tags = parse_tags(text)
             h.tags_json = json.dumps(tags, ensure_ascii=False)
             db.commit()
-            return f"💾 Đã lưu {len(tags)} tag cho bài #{post_id}."
+            return f"Đã lưu {len(tags)} tag cho bài #{post_id}."
     except Exception as e:
         logger.exception("Lỗi lưu tag")
-        return f"❌ Không lưu được tag: {e}"
+        return f"Không lưu được tag: {e}"
 
 
 def suggest_for_history(post_id: int | None, post_type_label: str) -> TaxControls:
@@ -352,7 +352,7 @@ def suggest_for_history(post_id: int | None, post_type_label: str) -> TaxControl
             result = _suggest_for_site(db, art, h.site.name, post_type_label, allow_network=True)
             if "error" in result:
                 c = controls_with_warnings(db, art, h.site.name, post_type_label)
-                c.status = f"⚠️ AI chưa gợi ý được ({result['error']}). Bạn vẫn có thể chọn tay.\n\n{c.status}"
+                c.status = f"AI chưa gợi ý được ({result['error']}). Bạn vẫn có thể chọn tay.\n\n{c.status}"
                 return c
             h.category_ids_json = json.dumps(normalize_category_ids(art["category_ids"]))
             h.tags_json = json.dumps(art["tags"], ensure_ascii=False)
@@ -361,7 +361,7 @@ def suggest_for_history(post_id: int | None, post_type_label: str) -> TaxControl
             return controls_with_warnings(db, art, h.site.name, post_type_label, ai_note(result, f"bài #{post_id}", "hãy kiểm tra lại trước khi đăng"))
     except Exception as e:
         logger.exception("Lỗi AI gợi ý cho bài đã lưu")
-        return TaxControls.unchanged(f"❌ Lỗi: {e}")
+        return TaxControls.unchanged(f"Lỗi: {e}")
 
 
 def sync_for_history(post_id: int | None, post_type_label: str) -> TaxControls:
@@ -378,7 +378,7 @@ def sync_for_history(post_id: int | None, post_type_label: str) -> TaxControls:
             )
     except Exception as e:
         logger.exception("Lỗi làm mới danh mục")
-        return TaxControls.unchanged(f"❌ Lỗi làm mới danh mục: {e}")
+        return TaxControls.unchanged(f"Lỗi làm mới danh mục: {e}")
 
 
 def summarize_history(db, h, cache: dict | None = None) -> str:

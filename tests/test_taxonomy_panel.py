@@ -140,7 +140,7 @@ def test_sync_button_reports_each_scope(env, monkeypatch):
     monkeypatch.setattr(wp_client, "fetch_categories", fake_fetch)
     drop, tags, status = tp.on_sync_categories(state(), "shop", "product")
     assert [c[1] for c in drop["choices"]] == [7]
-    assert "WooCommerce: ✅ 1" in status and "Blog: ❌ 401" in status
+    assert "WooCommerce: 1 danh mục" in status and "Blog: Lỗi 401" in status
 
 
 def test_effective_category_ids_scope_rules():

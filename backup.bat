@@ -2,5 +2,9 @@
 chcp 65001 >nul
 cd /d "%~dp0"
 set PYTHONUTF8=1
-".venv\Scripts\python.exe" tools\backup.py %*
+if exist "%~dp0runtime\python.exe" (
+  "%~dp0runtime\python.exe" tools\backup.py %*
+) else (
+  ".venv\Scripts\python.exe" tools\backup.py %*
+)
 pause

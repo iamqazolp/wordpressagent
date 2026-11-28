@@ -45,6 +45,13 @@ class PostHistory(Base):
     image_paths_json = Column(Text, nullable=True, default="[]")
     category_ids_json = Column(Text, nullable=True, default="[]")   # JSON [wp_category_id, ...] (id theo từng site)
     tags_json = Column(Text, nullable=True, default="[]")           # JSON ["tag name", ...] (tạo/tra id lúc đăng)
+    sync_state = Column(String(20), default="local")                # "local" | "synced" | "local_edited" | "conflict"
+    wp_modified_gmt = Column(String(40), default="")
+    slug = Column(String(300), default="")
+    sku = Column(String(120), default="")
+    stock_status = Column(String(30), default="")
+    remote_images_json = Column(Text, default="[]")                 # JSON [{"id": int|None, "url": str, "alt": str, "role": str}]
+    builder_hint = Column(String(60), default="")
     created_at = Column(DateTime, default=now_vn)
     published_at = Column(DateTime, nullable=True)
 

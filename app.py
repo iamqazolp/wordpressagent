@@ -36,7 +36,7 @@ def main():
         version = (Path(__file__).parent / "VERSION").read_text(encoding="utf-8").strip()
     except OSError:
         version = "dev"
-    print(f"  🌟 WordPress Agent v{version} — Đa Website & Tự Động Hóa")
+    print(f"  WordPress Agent v{version}")
     print("=" * 55)
 
     # Khởi tạo database (tạo bảng + migrate sites.json nếu có)
@@ -82,7 +82,10 @@ def main():
 
     # Tạo và khởi chạy Gradio UI
     from ui.main_ui import create_app
+    from ui.icons import ICONS_DIR
+    from ui.theme import CUSTOM_CSS, FORCE_LIGHT_JS, THEME_HEAD_HTML, build_theme
     from services.images import POST_IMAGES_DIR
+    from services.media_studio import STUDIO_DIR
     import gradio as gr
     import os
 
@@ -105,7 +108,7 @@ def main():
         print(f"⚠  HOST={host} nhưng chưa đặt APP_USER/APP_PASSWORD — ai trong mạng cũng truy cập được.")
     print(f"✓  Đăng nhập: {'bật' if auth else 'tắt'} | Link công khai: {'bật' if share else 'tắt'}")
 
-    print(f"\n👉 Mở trình duyệt tại: http://{host}:{port}\n")
+    print(f"\nMở trình duyệt tại: http://{host}:{port}\n")
 
     demo.launch(
         server_name=host,
@@ -113,9 +116,13 @@ def main():
         share=share,
         auth=auth,
         inbrowser=os.getenv("APP_OPEN_BROWSER", "true").strip().lower() in ("1", "true", "yes", "on"),
-        theme=gr.themes.Soft(primary_hue="blue"),
-        # Ảnh đã lưu của bài (xem trước trong kho). Chỉ mở thư mục ảnh, không mở cả data/ (có CSDL).
-        allowed_paths=[str(POST_IMAGES_DIR)],
+        theme=build_theme(),
+        css=CUSTOM_CSS,
+        js=FORCE_LIGHT_JS,
+        head=THEME_HEAD_HTML,
+        footer_links=[],
+        # Chỉ mở thư mục ảnh, studio và SVG icon, không mở cả data/ (có CSDL).
+        allowed_paths=[str(POST_IMAGES_DIR), str(STUDIO_DIR), str(ICONS_DIR)],
     )
 
 

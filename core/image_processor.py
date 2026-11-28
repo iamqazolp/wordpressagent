@@ -485,22 +485,22 @@ def format_processing_summary(results: list[dict[str, Any]]) -> str:
     )
 
     lines = [
-        f"### 🖼️ Báo Cáo Xử Lý & Tối Ưu Ảnh ({len(success_items)}/{len(results)} thành công)",
-        f"- **Dung lượng:** `{total_orig_kb:.1f} KB` ➜ `{total_new_kb:.1f} KB` (**Giảm {total_saved_percent}%**)",
-        f"- **Định dạng đầu ra:** `WebP` (Chuẩn Google PageSpeed & SEO)",
+        f"### Báo Cáo Xử Lý & Tối Ưu Ảnh ({len(success_items)}/{len(results)} thành công)",
+        f"- **Dung lượng:** `{total_orig_kb:.1f} KB` -> `{total_new_kb:.1f} KB` (**Giảm {total_saved_percent}%**)",
+        f"- **Định dạng đầu ra:** `WebP`",
     ]
 
     # Kiểm tra trạng thái watermark và tách nền
     wm_count = sum(1 for r in success_items if r.get("watermarked"))
     if wm_count > 0:
-        lines.append(f"- **Watermark:** ✅ Đã đóng dấu logo ({wm_count} ảnh)")
+        lines.append(f"- **Watermark:** Đã đóng dấu logo ({wm_count} ảnh)")
 
     bg_count = sum(1 for r in success_items if r.get("bg_removed"))
     if bg_count > 0:
-        lines.append(f"- **Tách nền:** ✅ Đã xóa phông sạch ({bg_count} ảnh)")
+        lines.append(f"- **Tách nền:** Đã xóa nền ({bg_count} ảnh)")
 
     if failed_items:
-        lines.append("\n⚠️ **Lỗi khi xử lý một số ảnh:**")
+        lines.append("\n**Lỗi xử lý ảnh:**")
         for f in failed_items:
             lines.append(f"- `{Path(f.get('original_path', '')).name}`: {f.get('error')}")
 

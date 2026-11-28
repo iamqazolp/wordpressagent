@@ -109,10 +109,25 @@ def _m003_utc_to_gmt7(conn: Connection) -> None:
             ))
 
 
+def _m004_native_wp_sync(conn: Connection) -> None:
+    """Đồng bộ 2 chiều WordPress: trạng thái đồng bộ, mốc sửa GMT, slug, SKU, tồn kho, ảnh WP, page builder."""
+    for col, ddl in [
+        ("sync_state", "VARCHAR(20) DEFAULT 'local'"),
+        ("wp_modified_gmt", "VARCHAR(40) DEFAULT ''"),
+        ("slug", "VARCHAR(300) DEFAULT ''"),
+        ("sku", "VARCHAR(120) DEFAULT ''"),
+        ("stock_status", "VARCHAR(30) DEFAULT ''"),
+        ("remote_images_json", "TEXT DEFAULT '[]'"),
+        ("builder_hint", "VARCHAR(60) DEFAULT ''"),
+    ]:
+        add_column_if_missing(conn, "post_history", col, ddl)
+
+
 MIGRATIONS: list[Migration] = [
     (1, "baseline_columns", _m001_baseline_columns),
     (2, "taxonomy", _m002_taxonomy),
     (3, "utc_to_gmt7", _m003_utc_to_gmt7),
+    (4, "native_wp_sync", _m004_native_wp_sync),
 ]
 
 

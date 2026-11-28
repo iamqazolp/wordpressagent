@@ -106,7 +106,7 @@ class LauncherApp:
             self.btn_stop: can_stop,
             self.btn_restart: can_stop,
             self.btn_keys: not busy,
-            self.btn_backup: not busy and core.venv_python(self.root).exists(),
+            self.btn_backup: not busy and core.runtime_python(self.root).exists(),
             self.btn_log: True,
         }
         for btn, on in states.items():

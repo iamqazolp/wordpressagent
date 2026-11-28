@@ -112,45 +112,45 @@ def test_connection(monkeypatch):
 # ── lớp UI giữ nguyên hợp đồng cũ ───────────────────────────────────────────
 
 def test_ui_table_and_select(mem_db, logos):
-    assert ui.get_sites_table_md() == "*Chưa có website nào được cấu hình.*"
+    assert ui.get_sites_table_md() == "Chưa có website nào."
     _add(wp_user="u", wp_app_password="p")
     md = ui.get_sites_table_md()
-    assert "**shop**" in md and "`ck_12345...`" in md and "✅ Đã cấu hình" in md and "Chưa có |" in md
+    assert "**shop**" in md and "`ck_12345...`" in md and "Đã cấu hình" in md and "Chưa có |" in md
     out = ui.on_select_site_for_edit("shop")
     assert out[0] == "shop" and out[6] == "bottom-right" and out[7] == 0.7 and out[10].startswith("Đang xem")
-    assert ui.on_select_site_for_edit("➕ Thêm website mới")[10] == "Điền thông tin để thêm website mới."
+    assert ui.on_select_site_for_edit("Thêm website mới")[10] == "Nhập thông tin để thêm website mới."
     assert ui.on_select_site_for_edit("ghost")[10] == "Không tìm thấy dữ liệu website."
 
 
 def test_ui_save_delete_flow(mem_db, logos):
-    new = "➕ Thêm website mới"
+    new = "Thêm website mới"
     r = ui.handle_save_site("", "", "k", "s", "", "", None, "", 0, new)
-    assert r[0] == "❌ Vui lòng nhập tên website và URL!" and len(r) == 6
+    assert r[0] == "Lỗi: Nhập tên website và URL." and len(r) == 6
 
     r = ui.handle_save_site("shop", "https://s", "k", "s", "", "", None, "", 0, new)
-    assert r[0] == "✅ Đã thêm website mới: shop" and r[2]["value"] == "shop" and r[3]["value"] == ["shop"]
+    assert r[0] == "Đã thêm website: shop" and r[2]["value"] == "shop" and r[3]["value"] == ["shop"]
 
     r = ui.handle_save_site("shop", "https://s", "k", "s", "", "", None, "", 0, new)
-    assert r[0] == "❌ Tên website 'shop' đã tồn tại!" and r[2]["value"] == new
+    assert r[0] == "Lỗi: Tên website 'shop' đã tồn tại!" and r[2]["value"] == new
 
     r = ui.handle_save_site("shop", "https://s2", "k", "s", "", "", None, "", 0, "shop")
-    assert r[0] == "✅ Đã cập nhật website: shop"
+    assert r[0] == "Đã cập nhật website: shop"
 
-    assert ui.handle_delete_site(new)[0].startswith("❌ Vui lòng chọn")
+    assert ui.handle_delete_site(new)[0].startswith("Lỗi: Vui lòng chọn")
     r = ui.handle_delete_site("shop")
-    assert r[0] == "❌ Không thể xóa website 'shop' (có thể đây là website cuối cùng)." and len(r) == 5
-    assert ui.handle_clear_watermark(new)[0].startswith("❌ Vui lòng chọn")
-    assert ui.handle_clear_watermark("shop")[0] == "✅ Đã xóa logo watermark của website 'shop'."
+    assert r[0] == "Lỗi: Không thể xóa website 'shop' (có thể đây là website cuối cùng)." and len(r) == 5
+    assert ui.handle_clear_watermark(new)[0].startswith("Lỗi: Vui lòng chọn")
+    assert ui.handle_clear_watermark("shop")[0] == "Đã xóa watermark của 'shop'."
 
 
 def test_ui_test_connection_messages(monkeypatch):
-    assert ui.handle_test_connection_ui("", "", "", "", "").startswith("❌ Vui lòng điền đủ")
+    assert ui.handle_test_connection_ui("", "", "", "", "").startswith("Lỗi: Vui lòng điền đủ")
     monkeypatch.setattr(wp_client, "test_connection", lambda cfg: {"wc_ok": True, "wp_ok": True})
     msg = ui.handle_test_connection_ui("https://x", "k", "s", "u", "p")
-    assert msg.startswith("✅ Kết nối WooCommerce thành công tới https://x!") and "user: u" in msg
+    assert msg.startswith("Kết nối WooCommerce thành công tới https://x.") and "user: u" in msg
     monkeypatch.setattr(wp_client, "test_connection", lambda cfg: {"wc_ok": False, "wp_ok": False})
     msg = ui.handle_test_connection_ui("https://x", "k", "s", "", "")
-    assert msg.startswith("❌ Không thể kết nối WooCommerce") and "Chưa có Application Password" in msg
+    assert msg.startswith("Lỗi: Không thể kết nối WooCommerce") and "Chưa có Application Password" in msg
 
 
 def test_normalize_url():

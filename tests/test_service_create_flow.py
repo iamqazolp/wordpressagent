@@ -82,10 +82,10 @@ def test_generate_empty_result(world, monkeypatch):
 
 def test_ui_run_pipeline_messages(world, fake_ai):
     drop, *rest = tab_create.run_pipeline_ui("", None, "", "", ["shop"], False, "(Mặc định)")
-    assert rest[-1] == "❌ Vui lòng nhập tên sản phẩm!" and rest[3] == {}
+    assert rest[-1] == "Lỗi: Vui lòng nhập tên sản phẩm!" and rest[3] == {}
     out = tab_create.run_pipeline_ui("Quạt", None, "http://a\n\n http://b ", "", ["shop"], False, "T1")
     drop, title, short, preview, state, site, msg = out
-    assert title == "T-shop" and site == "shop" and msg.startswith("✅ Đã tạo bài cho 1 website")
+    assert title == "T-shop" and site == "shop" and msg.startswith("Đã tạo bài cho 1 website")
     assert state["shop"]["preview_html"] == preview and fake_ai["extra_urls"] == ["http://a", "http://b"]
 
 
@@ -144,12 +144,12 @@ def test_preview_processed_options(world, monkeypatch):
 
 
 def test_ui_publish_report_and_save_messages(world, fake_wp):
-    assert tab_create.publish_to_sites_ui({}, None, "draft", "product").startswith("❌ Chưa có nội dung")
+    assert tab_create.publish_to_sites_ui({}, None, "draft", "product").startswith("Lỗi: Chưa có nội dung")
     msg = tab_create.publish_to_sites_ui(_articles(), None, "draft", "product")
-    assert msg.startswith("### 📋 Kết Quả Đăng Bài:") and "**shop**: ✅ Thành công (📝 Nháp)" in msg
-    assert tab_create.save_draft_articles_ui({}, None, "product").startswith("❌ Chưa có nội dung")
+    assert msg.startswith("### Kết quả đăng bài") and "**shop**: Thành công (Nháp)" in msg
+    assert tab_create.save_draft_articles_ui({}, None, "product").startswith("Lỗi: Chưa có nội dung")
     msg = tab_create.save_draft_articles_ui(_articles(), None, "product")
-    assert msg.startswith("### 💾 Đã lưu 2 bài vào kho")
+    assert msg.startswith("### Đã lưu 2 bài vào kho")
 
 
 def test_ui_preview_processed_images_without_files():
@@ -238,19 +238,19 @@ def test_bulk_generate_and_publish_create_failure(world, monkeypatch):
 
 def test_ui_bulk_contract(world, fake_ai, fake_wp, tmp_path):
     df, state, msg = tab_bulk.parse_csv_file(None)
-    assert df.empty and state == [] and msg == "❌ Vui lòng tải lên file CSV hoặc Excel."
+    assert df.empty and state == [] and msg == "Lỗi: Vui lòng tải lên file CSV hoặc Excel."
     df, state, msg = tab_bulk.parse_csv_file(_csv(tmp_path, "product_name,price\nQuạt A,100\n"))
-    assert msg == "✅ Đã tải thành công 1 sản phẩm từ file CSV!" and list(df.columns)[0] == "Tên sản phẩm" and df.iloc[0]["Giá gốc"] == "100"
+    assert msg == "Đã tải 1 sản phẩm từ file CSV." and list(df.columns)[0] == "Tên sản phẩm" and df.iloc[0]["Giá gốc"] == "100"
 
-    assert tab_bulk.run_bulk_generate([], ["shop"], "(Mặc định)", False)[2].startswith("❌ Không có sản phẩm")
+    assert tab_bulk.run_bulk_generate([], ["shop"], "(Mặc định)", False)[2].startswith("Lỗi: Không có sản phẩm")
     results, table, msg = tab_bulk.run_bulk_generate(state, ["shop", "blog"], "(Mặc định)", False)
     assert [r["status"] for r in results] == ["success"] and len(table) == 2
-    assert list(table.columns) == tab_bulk._RESULT_COLUMNS and table.iloc[0]["Trạng thái"] == "💾 Đã lưu nháp trên Web"
+    assert list(table.columns) == tab_bulk._RESULT_COLUMNS and table.iloc[0]["Trạng thái"] == "Đã lưu"
     assert msg.startswith("Đã tạo và lưu 1/1 sản phẩm vào kho")
 
-    assert tab_bulk.run_bulk_generate_and_publish(state, [], "(Mặc định)", False, "product", "draft")[1].startswith("❌ Vui lòng chọn")
+    assert tab_bulk.run_bulk_generate_and_publish(state, [], "(Mặc định)", False, "product", "draft")[1].startswith("Lỗi: Vui lòng chọn")
     table, msg = tab_bulk.run_bulk_generate_and_publish(state, ["shop"], "(Mặc định)", False, "product", "draft")
-    assert table.iloc[0]["Trạng thái"] == "✅ Đăng thành công (draft)" and msg == "🎉 Hoàn tất quá trình tạo và đăng cho 1 sản phẩm!"
+    assert table.iloc[0]["Trạng thái"] == "Đã đăng (draft)" and msg == "Hoàn tất tạo và đăng 1 sản phẩm."
     assert tab_bulk.load_sites() == ["shop", "blog"] and tab_bulk.load_templates()[0] == "(Mặc định)"
 
 
@@ -276,7 +276,7 @@ def test_short_description_note_falls_back_to_table(world, fake_ai, monkeypatch)
     arts = generation.generate_for_sites("Quạt", ["shop"], short_desc_note="ngắn")
     assert arts["shop"]["short_description"].startswith("<table") and arts["shop"]["short_desc_warning"]
     *_, msg = tab_create.run_pipeline_ui("Quạt", None, "", "", ["shop"], False, "(Mặc định)", "ngắn")
-    assert "⚠️" in msg
+    assert "Cảnh báo:" in msg
 
 
 def test_bulk_process_batch_publish_and_schedule(world, fake_ai, fake_wp, monkeypatch):
@@ -304,7 +304,7 @@ def test_bulk_process_batch_publish_and_schedule(world, fake_ai, fake_wp, monkey
     assert msg.startswith("**Đã hẹn giờ 2/2 bài.**") and len(jobs) == 2
     assert jobs[1]["scheduled_time"] - jobs[0]["scheduled_time"] == timedelta(minutes=30)
     assert all(next(iter(j["articles"].values()))["history_id"] for j in jobs)
-    assert batch.process_batch([], "Đăng ngay", "draft", None, 0, 0).startswith("❌")
+    assert batch.process_batch([], "Đăng ngay", "draft", None, 0, 0).startswith("Lỗi:")
 
 
 def test_schedule_per_site_creates_one_job_per_site(world, monkeypatch):
@@ -317,11 +317,11 @@ def test_schedule_per_site_creates_one_job_per_site(world, monkeypatch):
     arts = _articles()
     t1, t2 = now_vn() + timedelta(hours=1), now_vn() + timedelta(hours=3)
     msg = tab_create.schedule_post_ui(arts, None, "draft", "product", "", "", None, True, ["shop", "blog"], t1, t2)
-    assert msg.startswith("### ⏰ Đã đặt 2 lịch") and len(jobs) == 2
+    assert msg.startswith("### Đã đặt 2 lịch") and len(jobs) == 2
     assert [list(j["articles"]) for j in jobs] == [["shop"], ["blog"]]
     assert [j["scheduled_time"] for j in jobs] == [t1, t2]
     one = tab_create.schedule_post_ui(arts, None, "draft", "product", "", "", t1, False, ["shop", "blog"], t1, t2)
-    assert one.startswith("### ⏰ Đã đặt 1 lịch") and list(jobs[-1]["articles"]) == ["shop", "blog"]
+    assert one.startswith("### Đã đặt 1 lịch") and list(jobs[-1]["articles"]) == ["shop", "blog"]
 
 
 def test_scheduled_job_updates_saved_history_row(world, fake_wp, monkeypatch):
@@ -358,10 +358,10 @@ def test_batch_delete_requires_confirmation(world, fake_ai):
 
     results, _, _ = tab_bulk.run_bulk_generate([{"product_name": "A"}], ["shop", "blog"], "(Mặc định)", False)
     choices = tab_bulk._batch_choices(results)
-    assert batch.process_batch(choices, "Xoá", "draft", None, 0, 0).startswith("❌ Tick ô xác nhận")
+    assert batch.process_batch(choices, "Xoá", "draft", None, 0, 0).startswith("Lỗi: Tick ô xác nhận")
     assert len(posts.list_posts()) == 2
     msg = batch.process_batch(choices[:1], "Xoá", "draft", None, 0, 0, True)
-    assert msg.startswith("**Đã xoá 1/1") and len(posts.list_posts()) == 1
+    assert msg.startswith("**Đã xóa 1/1") and len(posts.list_posts()) == 1
 
 
 def test_scheduler_batch_cancel_and_delete(world, monkeypatch):
@@ -379,10 +379,10 @@ def test_scheduler_batch_cancel_and_delete(world, monkeypatch):
     picks = tab_scheduler._job_choices()
     assert len(picks) == 3
     df, msg, _ = tab_scheduler.handle_batch_jobs(picks[:2], "Huỷ lịch")
-    assert msg == "✅ Đã huỷ 2/2 lịch." and (df["Trạng thái"] == "🚫 Đã hủy").sum() == 2
-    assert tab_scheduler.handle_batch_jobs(picks, "Xoá")[1].startswith("❌ Tick")
+    assert msg == "Đã hủy 2/2 lịch." and (df["Trạng thái"] == "Đã hủy").sum() == 2
+    assert tab_scheduler.handle_batch_jobs(picks, "Xoá")[1].startswith("Lỗi: Tick")
     df, msg, _ = tab_scheduler.handle_batch_jobs(picks, "Xoá", True)
-    assert msg == "✅ Đã xoá 3/3 lịch." and len(df) == 0
+    assert msg == "Đã xóa 3/3 lịch." and len(df) == 0
 
 
 def test_refresh_site_pickers_follows_current_sites(monkeypatch):

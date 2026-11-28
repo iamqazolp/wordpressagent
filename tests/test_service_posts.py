@@ -48,7 +48,7 @@ def test_list_posts_filters_and_summaries(world):
     rows = svc.list_posts()
     assert sorted(r.id for r in rows) == sorted([h1, h2])
     by_id = {r.id: r for r in rows}
-    assert by_id[h1].taxonomy_summary == "📂 Quạt · 🏷️ quạt" and by_id[h1].image_count == 2
+    assert by_id[h1].taxonomy_summary == "Quạt · Tag: quạt" and by_id[h1].image_count == 2
     assert by_id[h2].taxonomy_summary == "-"
     assert [r.id for r in svc.list_posts(statuses=svc.STATUS_SAVED)] == [h1]
     assert [r.id for r in svc.list_posts(statuses=svc.STATUS_FAILED)] == [h2]
@@ -148,52 +148,52 @@ def test_ui_table_choices_select(world):
     df = ui.fetch_history_data()
     assert list(df.columns) == ui._TABLE_COLUMNS
     row = df[df["ID"] == h1].iloc[0]
-    assert row["Loại"] == "WooCommerce" and row["Trạng thái"] == "💾 Đã lưu nháp" and row["Ảnh"] == "2 ảnh"
-    assert row["Danh mục / Tag"] == "📂 Quạt · 🏷️ quạt"
-    assert list(ui.fetch_history_data("shop", "❌ Lỗi")["ID"]) == [h2]
+    assert row["Loại"] == "WooCommerce" and row["Trạng thái"] == "Đã lưu" and row["Ảnh"] == "2 ảnh"
+    assert row["Danh mục / Tag"] == "Quạt · Tag: quạt"
+    assert list(ui.fetch_history_data("shop", "Lỗi")["ID"]) == [h2]
     assert ui.fetch_history_data("ghost").empty and list(ui.fetch_history_data("ghost").columns) == ui._TABLE_COLUMNS
 
-    assert ui.get_history_post_choices("shop", "💾 Đã lưu nháp") == [f"#{h1} - Quạt X (shop) [Đã lưu]"]
+    assert ui.get_history_post_choices("shop", "Đã lưu") == [f"#{h1} - Quạt X (shop) [Đã lưu]"]
     assert ui.get_history_post_choices("ghost") == ["(Chưa có bài viết nào)"]
 
     sel = ui.on_select_history_post(_choice(h1))
     assert sel[0] == "Quạt X" and sel[4] == "Sản phẩm WooCommerce" and sel[5] == "draft" and sel[9] == [img]
-    assert f"Bài viết #{h1}" in sel[8] and "Số lượng ảnh đính kèm:** 1 ảnh" in sel[8]
+    assert f"Bài viết #{h1}" in sel[8] and "Ảnh đính kèm:** 1 ảnh" in sel[8]
     failed = ui.on_select_history_post(f"#{h2} - Bài Y (shop) [Lỗi]")
     assert failed[4] == "Bài viết Blog" and "Lỗi trước đó:** `boom`" in failed[8]
     assert ui.on_select_history_post("")[8] == "*(Chưa chọn bài viết)*"
-    assert ui.on_select_history_post("#9999 - x")[8] == "❌ Không tìm thấy bài viết!"
+    assert ui.on_select_history_post("#9999 - x")[8] == "Lỗi: Không tìm thấy bài viết."
 
 
 def test_ui_save_publish_delete_messages(world):
     (h1, h2), calls, _ = world
-    assert ui.on_save_history_edits("", "t", "", "", "", "h")[0] == "❌ Vui lòng chọn một bài viết để lưu!"
-    assert ui.on_save_history_edits("#9999 - x", "t", "", "", "", "h")[0] == "❌ Không tìm thấy bài viết để cập nhật!"
+    assert ui.on_save_history_edits("", "t", "", "", "", "h")[0] == "Lỗi: Vui lòng chọn một bài viết để lưu."
+    assert ui.on_save_history_edits("#9999 - x", "t", "", "", "", "h")[0] == "Lỗi: Không tìm thấy bài viết để cập nhật!"
     r = ui.on_save_history_edits(_choice(h1), "T2", "", "", "", "<p>n</p>")
-    assert r[0].startswith(f"✅ **Đã lưu cập nhật thành công cho bài #{h1} (Quạt X)!**") and len(r) == 7
+    assert r[0].startswith(f"**Đã lưu bài #{h1} (Quạt X)**") and len(r) == 7
 
-    assert ui.on_publish_history_post("", "t", "", "", "", "h", "product", "draft")[0] == "❌ Vui lòng chọn một bài viết để đăng!"
-    assert ui.on_publish_history_post("#9999 - x", "t", "", "", "", "h", "product", "draft")[0].startswith("❌ Không tìm thấy bài viết")
+    assert ui.on_publish_history_post("", "t", "", "", "", "h", "product", "draft")[0] == "Lỗi: Vui lòng chọn một bài viết để đăng."
+    assert ui.on_publish_history_post("#9999 - x", "t", "", "", "", "h", "product", "draft")[0].startswith("Lỗi: Không tìm thấy bài viết")
     r = ui.on_publish_history_post(_choice(h1), "T2", "", "", "", "<p>n</p>", "Sản phẩm WooCommerce", "draft")
-    assert r[0].startswith("### 📝 Đã lưu NHÁP lên shop") and "📝 Nháp" in r[0] and "Hình ảnh tải lên WP:** 1/1" in r[0]
+    assert r[0].startswith("### Đã lưu nháp lên shop") and "Nháp" in r[0] and "Ảnh tải lên WP:** 1/1" in r[0]
     assert "Cảnh báo" not in r[0] and len(r) == 6 and "Ngày đăng (GMT+7)" in r[4]
-    assert "nháp" in r[4] and "Đã đăng" not in r[4]
+    assert "Nháp WP" in r[4] and "Đã đăng" not in r[4]
     assert any("[Nháp WP]" in c for c in ui.get_history_post_choices())
-    assert not any("[Đã đăng]" in c for c in ui.get_history_post_choices("Tất cả", "✅ Đã đăng"))
+    assert not any("[Đã đăng]" in c for c in ui.get_history_post_choices("Tất cả", "Đã đăng"))
 
     r = ui.on_publish_history_post(_choice(h1), "T2", "", "", "", "<p>n</p>", "Bài viết Blog", "publish")
     assert "Cảnh báo danh mục" in r[0]
 
-    assert ui.on_delete_history_post("")[0] == "❌ Vui lòng chọn bài viết cần xóa!"
-    assert ui.on_delete_history_post(f"#{h2} - x")[0] == f"✅ Đã xóa thành công bài viết #{h2} khỏi hệ thống."
-    assert ui.on_delete_history_post(f"#{h2} - x")[0] == f"❌ Không thể xóa bài viết #{h2}."
+    assert ui.on_delete_history_post("")[0] == "Lỗi: Vui lòng chọn bài viết cần xóa."
+    assert ui.on_delete_history_post(f"#{h2} - x")[0] == f"Đã xóa bài viết #{h2}."
+    assert ui.on_delete_history_post(f"#{h2} - x")[0] == f"Lỗi: Không thể xóa bài viết #{h2}."
 
 
 def test_ui_publish_failure_message(world, monkeypatch):
     (h1, _), _, _ = world
     monkeypatch.setattr(wp_client, "publish_product", lambda **kw: (_ for _ in ()).throw(RuntimeError("401")))
     r = ui.on_publish_history_post(_choice(h1), "t", "", "", "", "h", "product", "draft")
-    assert r[0] == "❌ Đăng thất bại: 401" and len(r) == 6
+    assert r[0] == "Lỗi: Đăng thất bại: 401" and len(r) == 6
 
 
 def test_history_table_shows_sale_price(mem_db):

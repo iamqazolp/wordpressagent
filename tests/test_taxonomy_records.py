@@ -57,13 +57,13 @@ def choice(hid):
 def test_summarize_history_and_job(env):
     Session, (hid, jid) = env
     db = Session()
-    assert tr.summarize_history(db, db.get(PostHistory, hid)) == "📂 Quạt › Quạt công nghiệp · 🏷️ quạt hút"
-    assert tr.summarize_job(db, db.get(ScheduledPost, jid)) == "📂 Quạt · 🏷️ a"
+    assert tr.summarize_history(db, db.get(PostHistory, hid)) == "Quạt › Quạt công nghiệp · Tag: quạt hút"
+    assert tr.summarize_job(db, db.get(ScheduledPost, jid)) == "Quạt · Tag: a"
     h = db.get(PostHistory, hid)
     h.category_ids_json, h.tags_json = "[]", "[]"
     assert tr.summarize_history(db, h) == "-"
     h.category_ids_json = "[999]"
-    assert tr.summarize_history(db, h) == "📂 #999"   # id không còn trong cache vẫn hiện, không crash
+    assert tr.summarize_history(db, h) == "#999"   # id không còn trong cache vẫn hiện, không crash
     db.close()
 
 
@@ -71,7 +71,7 @@ def test_history_load_shows_saved_values(env):
     _, (hid, _) = env
     drop, tags, status = tr.history_load(choice(hid), "Sản phẩm WooCommerce")
     assert drop["value"] == [2] and tags == "quạt hút"
-    assert "2 danh mục" in status and "⚠️" not in status
+    assert "2 danh mục" in status and "Cảnh báo" not in status
 
 
 def test_history_load_scope_mismatch_warns_and_hides(env):
@@ -166,7 +166,7 @@ def test_sched_non_pending_is_locked(env, status):
     assert "không còn ở trạng thái" in tr.sched_save_categories([2], str(jid), "shop")
     assert "không còn ở trạng thái" in tr.sched_save_tags("zzz", str(jid), "shop")
     site, drop, tags, st = tr.sched_load(str(jid))
-    assert drop["interactive"] is False and tags["interactive"] is False and "🔒" in st
+    assert drop["interactive"] is False and tags["interactive"] is False and "không còn ở trạng thái" in st
     db = Session()
     art = json.loads(db.get(ScheduledPost, jid).article_data_json)["shop"]
     assert art["category_ids"] == [1] and art["tags"] == ["a"]   # không bị đổi
@@ -196,7 +196,7 @@ def test_scheduler_table_has_taxonomy_column(env, monkeypatch):
     monkeypatch.setattr(database, "SessionLocal", Session)
     df = tab_scheduler.fetch_scheduler_data()
     assert "Danh mục & Tag" in df.columns
-    assert df.iloc[0]["Danh mục & Tag"] == "📂 Quạt · 🏷️ a"
+    assert df.iloc[0]["Danh mục & Tag"] == "Quạt · Tag: a"
 
 
 def test_history_table_has_taxonomy_column(env, monkeypatch):
@@ -205,4 +205,4 @@ def test_history_table_has_taxonomy_column(env, monkeypatch):
     from ui import tab_history
     monkeypatch.setattr(database, "SessionLocal", Session)
     df = tab_history.fetch_history_data()
-    assert df.iloc[0]["Danh mục / Tag"].startswith("📂 Quạt › Quạt công nghiệp")
+    assert df.iloc[0]["Danh mục / Tag"].startswith("Quạt › Quạt công nghiệp")

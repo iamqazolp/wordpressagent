@@ -45,11 +45,11 @@ def generate_articles(
     articles = {}
     
     # Step 1: Search
-    _progress(0.1, '🔍 Đang tìm kiếm tài liệu tham khảo...')
+    _progress(0.1, 'Đang tìm kiếm tài liệu tham khảo...')
     search_results = searcher.search_articles(product_name, extra_urls)
     
     # Step 2: Scrape
-    _progress(0.25, '📄 Đang trích xuất nội dung kỹ thuật...')
+    _progress(0.25, 'Đang trích xuất nội dung kỹ thuật...')
     urls_to_scrape = [a['url'] for a in search_results]
     ref_contents = scraper.scrape_multiple(urls_to_scrape)
     
@@ -77,7 +77,7 @@ def generate_articles(
             with progress_lock:
                 completed_sites += 1
                 p_val = 0.35 + (0.55 * (completed_sites / total_sites))
-                _progress(p_val, f'🤖 AI đang viết bài riêng cho {site_name} ({completed_sites}/{total_sites})...')
+                _progress(p_val, f'AI đang viết bài riêng cho {site_name} ({completed_sites}/{total_sites})...')
             return site_name, {'title': title, 'raw_html': raw_html}
 
         with concurrent.futures.ThreadPoolExecutor(max_workers=min(4, total_sites)) as executor:
@@ -89,7 +89,7 @@ def generate_articles(
                 s_name, art_dict = fut.result()
                 articles[s_name] = art_dict
     else:
-        _progress(0.6, '🤖 AI đang viết bài...')
+        _progress(0.6, 'AI đang viết bài...')
         first_site_name = list(selected_sites.keys())[0]
         title, raw_html = ai_writer.write_post(
             product_name=product_name,
@@ -104,7 +104,7 @@ def generate_articles(
         for site_name in selected_sites:
             articles[site_name] = {'title': title, 'raw_html': raw_html}
     
-    _progress(1.0, '✅ Hoàn tất!')
+    _progress(1.0, 'Hoàn tất')
     return articles
 
 
@@ -271,7 +271,7 @@ def publish_articles(
         if progress_callback:
             with progress_lock:
                 completed += 1
-                progress_callback(completed / total, f'📤 Đang đăng lên {site_name} ({completed}/{total})...')
+                progress_callback(completed / total, f'Đang đăng lên {site_name} ({completed}/{total})...')
         return res
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=min(4, total)) as executor:

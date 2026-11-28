@@ -129,7 +129,7 @@ def generate_and_save(
         name = prod.get("product_name", f"Sản phẩm {i + 1}")
         base = {"product_name": name, "regular_price": prod.get("regular_price", ""), "sale_price": prod.get("sale_price", "")}
         if progress:
-            progress(i / total, f"🤖 [{i + 1}/{total}] Đang viết: {name[:30]}...")
+            progress(i / total, f"[{i + 1}/{total}] Đang viết: {name[:30]}...")
         try:
             articles = generation.generate_for_sites(
                 name,
@@ -172,7 +172,7 @@ def generate_and_publish(
     for i, prod in enumerate(products):
         name = prod.get("product_name", f"Sản phẩm {i + 1}")
         if progress:
-            progress(i / total, f"🚀 [{i + 1}/{total}] Đang xử lý: {name[:30]}...")
+            progress(i / total, f"[{i + 1}/{total}] Đang xử lý: {name[:30]}...")
         try:
             articles = generation.generate_for_sites(
                 name,

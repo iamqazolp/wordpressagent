@@ -56,6 +56,23 @@ def venv_python(root: Path) -> Path:
     return Path(root) / ".venv" / sub[0] / sub[1]
 
 
+def embedded_python(root: Path) -> Path:
+    """Python nhúng đi kèm bộ cài Windows 1-click (hoặc bản đóng gói portable)."""
+    sub = ("runtime", "python.exe") if is_windows() else ("runtime", "bin", "python3")
+    return Path(root).joinpath(*sub)
+
+
+def is_bundled(root: Path) -> bool:
+    """True nếu thư mục ứng dụng đã kèm sẵn Python nhúng (không cần tạo .venv hay tải thư viện)."""
+    return embedded_python(root).exists()
+
+
+def runtime_python(root: Path) -> Path:
+    """Trả về Python dùng để chạy ứng dụng: ưu tiên Python nhúng (runtime/), không có thì dùng .venv."""
+    emb = embedded_python(root)
+    return emb if emb.exists() else venv_python(root)
+
+
 def console_python() -> str:
     """Python hệ thống dùng để tạo venv. Dưới pythonw.exe thì chuyển sang python.exe cùng thư mục."""
     exe = Path(sys.executable)
@@ -143,7 +160,10 @@ def _stamp_path(root: Path) -> Path:
 
 
 def needs_install(root: Path) -> bool:
-    """Chưa có môi trường ảo, hoặc requirements.txt đã đổi (vd. sau khi cập nhật bản mới)."""
+    """Chưa có môi trường ảo, hoặc requirements.txt đã đổi (vd. sau khi cập nhật bản mới).
+    Với bản cài đặt kèm Python nhúng (runtime/), thư viện đã cài sẵn nên không cần cài lại."""
+    if is_bundled(root):
+        return False
     if not venv_python(root).exists():
         return True
     stamp = _stamp_path(root)
@@ -275,7 +295,7 @@ class AppRunner:
 
     def __init__(self, root: Path, python: str | None = None, script: str = "app.py", log_name: str = "app.log"):
         self.root = Path(root)
-        self.python = python or str(venv_python(self.root))
+        self.python = python or str(runtime_python(self.root))
         self.script = script
         self.log_path = self.root / "logs" / log_name
         self.proc: subprocess.Popen | None = None
@@ -408,7 +428,7 @@ def run_backup(root: Path, log: Log | None = None) -> str:
     """Chạy tools/backup.py bằng Python của app (không cửa sổ). Trả dòng kết quả cuối cùng."""
     lines: list[str] = []
     env = {**os.environ, "PYTHONUTF8": "1"}
-    code = run_logged([str(venv_python(root)), "tools/backup.py"], Path(root), lambda s: (lines.append(s), log and log(s)), env)
+    code = run_logged([str(runtime_python(root)), "tools/backup.py"], Path(root), lambda s: (lines.append(s), log and log(s)), env)
     if code != 0:
         raise LauncherError("Sao lưu thất bại: " + (lines[-1] if lines else "không rõ lỗi"))
     return lines[-1] if lines else "Đã sao lưu."

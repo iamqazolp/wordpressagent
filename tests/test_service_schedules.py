@@ -94,8 +94,8 @@ def test_list_jobs_formats_rows(env):
     _, ids = env
     rows = {r.id: r for r in svc.list_jobs()}
     r = rows[ids["job"]]
-    assert r.status == "⏳ Đang chờ" and r.sites == "shop" and r.taxonomy_summary == "📂 Quạt · 🏷️ a"
-    assert rows[ids["done"]].status == "✅ Hoàn tất"
+    assert r.status == "Đang chờ" and r.sites == "shop" and r.taxonomy_summary == "Quạt · Tag: a"
+    assert rows[ids["done"]].status == "Hoàn tất"
 
 
 def test_cancel_and_delete(env, monkeypatch):
@@ -476,5 +476,5 @@ def test_save_job_tags_updates_scheduled_post_on_wordpress(env, monkeypatch):
     pushed = []
     monkeypatch.setattr(wp_client, "update_item_taxonomy", lambda *a: pushed.append(a))
     msg = svc.save_job_tags("x, y", ids["job"], "shop")
-    assert msg.startswith("💾")
+    assert msg.startswith("Đã lưu")
     assert pushed and pushed[0][1:] == ("product", 77, [1], [11, 12])

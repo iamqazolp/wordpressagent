@@ -146,6 +146,8 @@ def _get_session() -> tuple[Any, str, str]:
         import onnxruntime as ort
 
         model_path = ensure_model_downloaded()
+        # Nap model qua bytes (4.6 MB) de tranh loi duong dan co dau tieng Viet / Unicode tren Windows
+        model_bytes = model_path.read_bytes()
         sess_opts = ort.SessionOptions()
         sess_opts.log_severity_level = 3
 
@@ -155,7 +157,7 @@ def _get_session() -> tuple[Any, str, str]:
         if "CoreMLExecutionProvider" in available:
             try:
                 cand = ort.InferenceSession(
-                    str(model_path),
+                    model_bytes,
                     sess_options=sess_opts,
                     providers=["CoreMLExecutionProvider", "CPUExecutionProvider"],
                 )
@@ -168,7 +170,7 @@ def _get_session() -> tuple[Any, str, str]:
 
         if chosen is None:
             chosen = ort.InferenceSession(
-                str(model_path),
+                model_bytes,
                 sess_options=sess_opts,
                 providers=["CPUExecutionProvider"],
             )

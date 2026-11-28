@@ -279,6 +279,42 @@ def install_dependencies(staging: Path, py_exe: Path) -> None:
         pdb.unlink(missing_ok=True)
 
 
+VC_RUNTIME_DLLS = (
+    "vcruntime140.dll",
+    "vcruntime140_1.dll",
+    "msvcp140.dll",
+    "msvcp140_1.dll",
+    "concrt140.dll",
+)
+
+
+def bundle_vc_runtime_dlls(staging: Path) -> list[str]:
+    """
+    Bundle Microsoft Visual C++ 2015-2022 runtime DLLs alongside runtime/python.exe
+    so clean Windows 10/11 PCs without VC++ Redistributable never fail loading onnxruntime/lxml.
+    """
+    if os.name != "nt":
+        return []
+    runtime_dir = staging / "runtime"
+    system_root = Path(os.environ.get("SystemRoot", r"C:\Windows"))
+    sys32 = system_root / "System32"
+    bundled: list[str] = []
+    for dll_name in VC_RUNTIME_DLLS:
+        dst = runtime_dir / dll_name
+        if dst.is_file():
+            bundled.append(dll_name)
+            continue
+        src = sys32 / dll_name
+        if src.is_file():
+            shutil.copy2(src, dst)
+            bundled.append(dll_name)
+    print(f"VC++ runtime DLLs ready in runtime/: {', '.join(bundled) or '(none)'}", flush=True)
+    for required in ("vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll"):
+        if not (runtime_dir / required).is_file():
+            raise RuntimeError(f"Missing required VC++ runtime DLL in bundle: {required}")
+    return bundled
+
+
 def bundle_onnx_model(staging: Path, model_path: Path | None = None) -> Path:
     """Place the pinned Real-ESRGAN ONNX model inside `staging/data/models/` for 100% offline AI."""
     dst = staging / "data" / "models" / MODEL_FILENAME
@@ -347,6 +383,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     py_exe = install_standalone_python(args.staging, python_version=args.python_version, python_dir=args.python_dir)
+    bundle_vc_runtime_dlls(args.staging)
     install_dependencies(args.staging, py_exe)
     bundle_onnx_model(args.staging, model_path=args.model_path)
 

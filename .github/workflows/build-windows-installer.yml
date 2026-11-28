@@ -22,8 +22,44 @@ permissions:
   contents: write
 
 jobs:
+  windows-pytest:
+    name: Full Test Suite on Windows (x64)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      PYTHONUTF8: "1"
+      PYTHONIOENCODING: "utf-8"
+      GRADIO_ANALYTICS_ENABLED: "False"
+      HF_HUB_DISABLE_TELEMETRY: "1"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies + dev tools
+        shell: pwsh
+        run: |
+          uv venv .venv --python 3.12
+          uv pip install --python .venv\Scripts\python.exe -r requirements.txt -r requirements-dev.txt
+
+      - name: Run full pytest suite on Windows
+        shell: pwsh
+        run: |
+          .venv\Scripts\pytest.exe -q
+
   build-windows-installer:
-    name: Build WordPressAgent-Setup.exe (Windows x64)
+    name: Build & E2E Verify WordPressAgent-Setup.exe (Windows x64)
+    needs: windows-pytest
     runs-on: windows-latest
     timeout-minutes: 30
     env:
@@ -39,7 +75,7 @@ jobs:
         shell: pwsh
         run: |
           $ver = (Get-Content -Path VERSION -Raw).Trim()
-          if (-not $ver) { $ver = "1.7.0" }
+          if (-not $ver) { $ver = "1.7.1" }
           Write-Output "version=$ver" >> $env:GITHUB_OUTPUT
           Write-Host "Building WordPress Agent v$ver"
 
@@ -53,7 +89,7 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Stage self-contained Windows bundle (Embedded Python + Deps + Real-ESRGAN ONNX)
+      - name: Stage self-contained Windows bundle (Embedded Python + VC++ DLLs + Deps + Real-ESRGAN ONNX)
         shell: pwsh
         run: |
           python installer/windows/stage_bundle.py --python-version 3.12
@@ -96,18 +132,16 @@ jobs:
             "installer\windows\WordPressAgent.iss"
           Get-ChildItem "installer\windows\output"
 
-      - name: Verify installer via silent install & offline smoke test
+      - name: Real E2E verify (Vietnamese Unicode install path + HTTP boot + Real-ESRGAN AI + Backup + Uninstall)
         shell: pwsh
         run: |
           $ver = "${{ steps.meta.outputs.version }}"
-          $setup = "installer\windows\output\WordPressAgent-Setup-$ver.exe"
-          if (-not (Test-Path $setup)) {
-            throw "Installer not found at $setup"
-          }
-          $testDir = "C:\Temp\WordPressAgent-InstallTest"
-          if (Test-Path $testDir) { Remove-Item -Recurse -Force $testDir }
+          $setup = (Resolve-Path "installer\windows\output\WordPressAgent-Setup-$ver.exe").Path
+          $verifyScript = (Resolve-Path "installer\windows\verify_installed_app.py").Path
+          $testDir = "C:\Temp\Người Dùng Test\WordPress Agent"
+          if (Test-Path "C:\Temp\Người Dùng Test") { Remove-Item -Recurse -Force "C:\Temp\Người Dùng Test" }
 
-          Write-Host "Running silent install to $testDir..."
+          Write-Host "Running silent install to Unicode path: $testDir"
           $p = Start-Process -FilePath $setup -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$testDir`"" -Wait -PassThru
           if ($p.ExitCode -ne 0) {
             throw "Silent installer exited with code $($p.ExitCode)"
@@ -120,13 +154,13 @@ jobs:
 
           Push-Location $testDir
           try {
-            & $py -c "import tkinter, gradio, onnxruntime, tzdata; from pathlib import Path; from launcher import core as lc; from core import ai_upscaler; from ui.main_ui import create_app; root=Path('.'); assert lc.is_bundled(root) and not lc.needs_install(root); assert ai_upscaler.is_ai_upscaler_available(); assert create_app() is not None; print('INSTALLED_SMOKE_OK')"
-            if ($LASTEXITCODE -ne 0) { throw "Installed app smoke test failed" }
+            & $py $verifyScript
+            if ($LASTEXITCODE -ne 0) { throw "Installed app E2E verification failed" }
           } finally {
             Pop-Location
           }
 
-          # Run silent uninstaller to verify clean uninstall too
+          # Run silent uninstaller to verify clean uninstall
           $uninst = Join-Path $testDir "unins000.exe"
           if (Test-Path $uninst) {
             Start-Process -FilePath $uninst -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -Wait
@@ -170,7 +204,7 @@ jobs:
             ### Cài đặt nhanh trên Windows (1-Click, không cần cài Python)
             1. Tải **`WordPressAgent-Setup-${{ steps.meta.outputs.version }}.exe`** bên dưới.
             2. Bấm đúp → **Next → Install → Finish** (nếu Windows SmartScreen hỏi, chọn **More info → Run anyway**).
-            3. Mở biểu tượng **WordPress Agent** ngoài Desktop, nhập khoá Gemini API và sử dụng ngay (đã kèm sẵn Python 3.12, toàn bộ thư viện và model AI Real-ESRGAN chạy offline).
+            3. Mở biểu tượng **WordPress Agent** ngoài Desktop, nhập khoá Gemini API và sử dụng ngay (đã kèm sẵn Python 3.12, DLL Visual C++, toàn bộ thư viện và model AI Real-ESRGAN chạy offline — đã kiểm thử E2E trên đường dẫn có dấu tiếng Việt).
 
             Xem hướng dẫn chi tiết kèm ảnh chụp màn hình tại [`docs/HUONG_DAN_CAI_DAT_WINDOWS.md`](docs/HUONG_DAN_CAI_DAT_WINDOWS.md).
 

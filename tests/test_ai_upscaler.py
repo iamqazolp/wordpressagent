@@ -166,3 +166,22 @@ def test_ensure_model_downloaded_atomic(tmp_path, monkeypatch):
     assert target.stat().st_size == len(payload)
     # Khong de sot file .tmp
     assert not list(target.parent.glob("*.tmp"))
+
+
+def test_realesrgan_loads_from_vietnamese_unicode_path(tmp_path, monkeypatch):
+    import shutil
+
+    real_model = ensure_model_downloaded()
+    unicode_model = tmp_path / "Người Dùng Test" / "WordPress Agent" / "models" / "realesr-general-x4v3.onnx"
+    unicode_model.parent.mkdir(parents=True)
+    shutil.copy2(real_model, unicode_model)
+
+    ai_upscaler._reset_session()
+    monkeypatch.setattr(ai_upscaler, "MODEL_PATH", unicode_model)
+    try:
+        src = _make_blurry_jpeg_image((120, 90))
+        out, engine = ai_upscale(src, "enhance_1x")
+        assert engine == AI_ENGINE_NAME
+        assert out.size == (120, 90)
+    finally:
+        ai_upscaler._reset_session()

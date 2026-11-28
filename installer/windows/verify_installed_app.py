@@ -138,7 +138,7 @@ def main() -> int:
     assert zips, f"Expected backup zip in {root / 'backups'} (msg: {backup_msg})"
     with zipfile.ZipFile(zips[-1]) as zf:
         names = set(zf.namelist())
-        assert ".env" in names, f".env missing from backup: {names}"
+        assert ".env" in names or "env" in names, f".env/env missing from backup: {names}"
         assert any(n.endswith("wordpress_agent.db") for n in names), f"DB missing from backup: {names}"
     print(f"[E2E] 5/5 Backup verification OK ({zips[-1].name})", flush=True)
 

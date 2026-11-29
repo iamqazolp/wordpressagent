@@ -15,7 +15,7 @@ load_dotenv()
 # ── Google Gemini ────────────────────────────────────────────
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 GEMINI_BASE_URL = os.getenv("GEMINI_BASE_URL", "https://api.shopaikey.com")
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gpt-6.1-terra")
 
 # ── SerpAPI (tìm kiếm Google) ────────────────────────────────
 SERP_API_KEY = os.getenv("SERP_API_KEY", "")

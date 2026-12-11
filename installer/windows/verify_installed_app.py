@@ -61,7 +61,6 @@ def main() -> int:
     import sqlite3  # noqa: F401
     import ssl  # noqa: F401
     import gradio
-    import onnxruntime
     from PIL import Image, ImageDraw, ImageFilter
 
     if sys.platform == "win32":
@@ -72,36 +71,36 @@ def main() -> int:
     assert lcore.is_bundled(root), "Expected is_bundled(root) == True"
     assert not lcore.needs_install(root), "Expected needs_install(root) == False"
     print(
-        f"[E2E] 2/5 Runtime OK (Python {sys.version.split()[0]}, Gradio {gradio.__version__}, ORT {onnxruntime.__version__})",
+        f"[E2E] 2/5 Runtime OK (Python {sys.version.split()[0]}, Gradio {gradio.__version__})",
         flush=True,
     )
 
-    # 3. Real offline Real-ESRGAN AI inference from Vietnamese-Unicode install path
+    # 3. Optional Real-ESRGAN AI check (only if ONNX model was bundled)
     from core import ai_upscaler
 
-    assert ai_upscaler.MODEL_PATH.is_file(), f"Missing ONNX model: {ai_upscaler.MODEL_PATH}"
-    assert ai_upscaler.is_ai_upscaler_available(), "AI upscaler must be available offline"
+    if ai_upscaler.MODEL_PATH.is_file() and ai_upscaler.is_ai_upscaler_available():
+        hi = Image.new("RGB", (320, 240), (235, 238, 242))
+        draw = ImageDraw.Draw(hi)
+        draw.rectangle([30, 30, 150, 190], fill=(32, 72, 148), outline=(15, 25, 45), width=4)
+        draw.ellipse([170, 40, 290, 160], fill=(210, 62, 48), outline=(30, 30, 30), width=4)
+        small = hi.resize((160, 120), Image.Resampling.BILINEAR).filter(ImageFilter.GaussianBlur(radius=0.8))
+        buf = io.BytesIO()
+        small.save(buf, format="JPEG", quality=40)
+        buf.seek(0)
+        src = Image.open(buf).convert("RGB")
 
-    hi = Image.new("RGB", (320, 240), (235, 238, 242))
-    draw = ImageDraw.Draw(hi)
-    draw.rectangle([30, 30, 150, 190], fill=(32, 72, 148), outline=(15, 25, 45), width=4)
-    draw.ellipse([170, 40, 290, 160], fill=(210, 62, 48), outline=(30, 30, 30), width=4)
-    small = hi.resize((160, 120), Image.Resampling.BILINEAR).filter(ImageFilter.GaussianBlur(radius=0.8))
-    buf = io.BytesIO()
-    small.save(buf, format="JPEG", quality=40)
-    buf.seek(0)
-    src = Image.open(buf).convert("RGB")
-
-    lap_before = _laplacian_var(src)
-    out_img, engine = ai_upscaler.ai_upscale(src, "enhance_1x")
-    lap_after = _laplacian_var(out_img)
-    assert engine == ai_upscaler.AI_ENGINE_NAME, f"Unexpected engine: {engine}"
-    assert out_img.size == (160, 120), f"Unexpected size: {out_img.size}"
-    assert lap_after > lap_before * 1.5, f"Insufficient sharpening: {lap_before:.1f} -> {lap_after:.1f}"
-    print(
-        f"[E2E] 3/5 Real-ESRGAN AI OK on {ai_upscaler.get_active_provider()} (sharpness {lap_before:.1f} -> {lap_after:.1f})",
-        flush=True,
-    )
+        lap_before = _laplacian_var(src)
+        out_img, engine = ai_upscaler.ai_upscale(src, "enhance_1x")
+        lap_after = _laplacian_var(out_img)
+        assert engine == ai_upscaler.AI_ENGINE_NAME, f"Unexpected engine: {engine}"
+        assert out_img.size == (160, 120), f"Unexpected size: {out_img.size}"
+        assert lap_after > lap_before * 1.5, f"Insufficient sharpening: {lap_before:.1f} -> {lap_after:.1f}"
+        print(
+            f"[E2E] 3/5 Real-ESRGAN AI OK on {ai_upscaler.get_active_provider()} (sharpness {lap_before:.1f} -> {lap_after:.1f})",
+            flush=True,
+        )
+    else:
+        print("[E2E] 3/5 Slim build without Image Studio AI (skipped ONNX check)", flush=True)
 
     # 4. Boot REAL app.py via AppRunner & check live HTTP response + zero tracebacks
     port = _free_port()

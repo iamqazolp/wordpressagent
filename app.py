@@ -85,7 +85,6 @@ def main():
     from ui.icons import ICONS_DIR
     from ui.theme import CUSTOM_CSS, FORCE_LIGHT_JS, THEME_HEAD_HTML, build_theme
     from services.images import POST_IMAGES_DIR
-    from services.media_studio import STUDIO_DIR
     import gradio as gr
     import os
 
@@ -121,8 +120,8 @@ def main():
         js=FORCE_LIGHT_JS,
         head=THEME_HEAD_HTML,
         footer_links=[],
-        # Chỉ mở thư mục ảnh, studio và SVG icon, không mở cả data/ (có CSDL).
-        allowed_paths=[str(POST_IMAGES_DIR), str(STUDIO_DIR), str(ICONS_DIR)],
+        # Chỉ mở thư mục ảnh bài viết và SVG icon, không mở cả data/ (có CSDL).
+        allowed_paths=[str(POST_IMAGES_DIR), str(ICONS_DIR)],
     )
 
 

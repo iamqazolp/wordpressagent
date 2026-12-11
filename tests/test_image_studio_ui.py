@@ -709,10 +709,11 @@ def test_embedded_tabs_smoke():
             h_comps = tab_history.build_tab_history()
             r_comps = tab_remote.build_tab_remote()
 
-    assert "mini_editor" in c_comps and "image_input" in c_comps
-    assert "mini_editor" in h_comps and "images_gallery" in h_comps
-    for key in ("site", "post_type", "status", "search", "page", "load_btn", "table", "info", "mini_editor"):
+    assert "image_input" in c_comps and "mini_editor" not in c_comps
+    assert "images_gallery" in h_comps and "mini_editor" not in h_comps
+    for key in ("site", "post_type", "status", "search", "page", "load_btn", "table", "info", "save_remote_btn", "trash_remote_btn"):
         assert key in r_comps
+    assert "mini_editor" not in r_comps
 
 
 # ── Tab Trên WordPress (Remote Manager + URL-Preserving Image Editor) ────────
@@ -844,9 +845,9 @@ def test_main_ui_five_top_level_tabs_and_subtabs(mem_db):
         for ch in main_tabs_node["children"]
         if comps_by_id[ch["id"]]["type"] == "tabitem"
     ]
-    assert top_tab_labels == ["Tổng quan", "Bài viết", "Tạo bài", "Studio ảnh", "Cài đặt"]
+    assert top_tab_labels == ["Tạo bài", "Kho bài", "Quản lý bài WP", "Hẹn đăng", "Cài đặt"]
 
-    # Check sub-tabs under Bài viết, Tạo bài, Cài đặt
+    # Streamlined flat tabs: Tạo bài / Kho bài / Quản lý bài WP / Hẹn đăng have ZERO nested sub-tabs; only Cài đặt has 2 sub-tabs
     subtab_map = {}
     for ch in main_tabs_node["children"]:
         parent_label = comps_by_id[ch["id"]]["props"]["label"]
@@ -860,9 +861,11 @@ def test_main_ui_five_top_level_tabs_and_subtabs(mem_db):
                 for st in nested_tabs[0].get("children", [])
                 if comps_by_id[st["id"]]["type"] == "tabitem"
             ]
-    assert subtab_map["Bài viết"] == ["Danh sách & Sửa", "Lịch đăng", "Duyệt trực tiếp WP"]
-    assert subtab_map["Tạo bài"] == ["Đơn lẻ", "Hàng loạt (CSV)"]
-    assert subtab_map["Cài đặt"] == ["Website", "Template"]
+    assert "Tạo bài" not in subtab_map
+    assert "Kho bài" not in subtab_map
+    assert "Quản lý bài WP" not in subtab_map
+    assert "Hẹn đăng" not in subtab_map
+    assert subtab_map["Cài đặt"] == ["Website", "Mẫu prompt"]
 
 
 def test_tab_create_sticky_bar_status_box_and_vertical_image_list(tmp_path):
@@ -903,7 +906,7 @@ def test_tab_create_sticky_bar_status_box_and_vertical_image_list(tmp_path):
     filled_upd = tab_create.sync_create_images_gallery([p1, p2])
     assert filled_upd["visible"] is True and filled_upd["value"] == [p1, p2]
 
-    # Layout verification: 3 full-width sub-tabs, vertical image list, hidden gallery, sticky bar
+    # Layout verification: single clean screen (zero nested sub-tabs, zero image editor), vertical image preview list, sticky bar
     with (
         patch.object(tab_create.site_service, "list_site_names", return_value=["Shop A"]),
         patch.object(tab_create.template_service, "list_template_names", return_value=[]),
@@ -912,18 +915,15 @@ def test_tab_create_sticky_bar_status_box_and_vertical_image_list(tmp_path):
             comps = tab_create.build_tab_create()
     assert comps["status_box"].placeholder == "Sẵn sàng"
     assert comps["status_box"].lines == 1
-    assert comps["image_input"].height == 86
-    assert comps["create_images_gallery"].visible is False
-    assert comps["create_vlist_click"].elem_id == tab_create.CREATE_VLIST_ELEM_ID
-    assert "wpa-vlist-bridge" in (comps["create_vlist_click"].elem_classes or [])
-    assert comps["create_vlist_click"].visible is True
-    assert comps["mini_editor"]["slider"].height == 340
+    assert comps["image_input"].height == 84
+    assert "mini_editor" not in comps
+    assert "create_vlist_html" in comps
 
     cfg = demo.get_config_file()
-    comps_by_id = {c["id"]: c for c in cfg["components"]}
 
-    # Verify the 3 full-width sub-tabs
+    # Zero nested sub-tabs inside streamlined Tạo bài
     tab_containers = [c for c in cfg["components"] if c["type"] == "tabs"]
+    assert tab_containers == []
 
     def _find_node(node, target_id):
         if node.get("id") == target_id:
@@ -933,14 +933,6 @@ def test_tab_create_sticky_bar_status_box_and_vertical_image_list(tmp_path):
             if found is not None:
                 return found
         return None
-
-    top_create_tabs_node = _find_node(cfg["layout"], tab_containers[0]["id"])
-    top_create_tab_labels = [
-        comps_by_id[ch["id"]]["props"]["label"]
-        for ch in top_create_tabs_node["children"]
-        if comps_by_id[ch["id"]]["type"] == "tabitem"
-    ]
-    assert top_create_tab_labels == ["Nội dung & Xem trước", "Ảnh & Chỉnh nhanh", "Đăng & Hẹn giờ"]
 
     # Verify sticky bottom bar
     sticky_rows = [

@@ -169,7 +169,7 @@ def test_ai_modes_with_keep_resize_preset(tmp_path, ai_mode, expected):
     )
     assert res.success
     assert (res.new_width, res.new_height) == expected
-    assert res.upscale_engine == AI_ENGINE_NAME
+    assert res.upscale_engine == get_upscale_engine_name()
 
 
 @pytest.mark.parametrize("factor,expected", [(1.5, (200, 160)), (2.0, (200, 160)), (4.0, (400, 320))])
@@ -178,7 +178,7 @@ def test_legacy_upscale_factor_backward_compat(tmp_path, factor, expected):
     res = enhance_image(src, EditParams(upscale_factor=factor), output_dir=tmp_path / "out")
     assert res.success
     assert (res.new_width, res.new_height) == expected
-    assert res.upscale_engine == AI_ENGINE_NAME
+    assert res.upscale_engine == get_upscale_engine_name()
 
 
 def test_ai_upscale_then_target_resize(tmp_path):
@@ -189,7 +189,7 @@ def test_ai_upscale_then_target_resize(tmp_path):
         output_dir=tmp_path / "out",
     )
     assert res.success
-    assert res.upscale_engine == AI_ENGINE_NAME
+    assert res.upscale_engine == get_upscale_engine_name()
     assert (res.new_width, res.new_height) == (800, 800)
 
 

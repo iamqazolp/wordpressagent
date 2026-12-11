@@ -715,7 +715,7 @@ def build_tab_remote() -> dict[str, Any]:
         max_height=220,
     )
 
-    with gr.Row(equal_height=False):
+    with gr.Row(equal_height=False, elem_classes=["wpa-inline-select-row"]):
         item_selector = gr.Dropdown(
             label="Chọn bài cần quản lý",
             choices=[],
@@ -731,151 +731,89 @@ def build_tab_remote() -> dict[str, Any]:
             scale=0,
         )
 
-    # ── Trình quản lý chi tiết (sub-tab toàn chiều rộng) ─────────────────────
+    # ── Trình quản lý chi tiết 2 cột sạch sẽ (không lồng tab con, không sửa ảnh) ─
     with gr.Group(visible=False) as detail_panel:
         detail_header_html = gr.HTML(value=_format_detail_header_html(None))
 
-        with gr.Tabs():
-            with gr.TabItem("Nội dung & Thông tin"):
+        with gr.Row(equal_height=False):
+            with gr.Column(scale=5, min_width=360):
+                edit_title = gr.Textbox(label="Tiêu đề", lines=1, interactive=True)
+                edit_status = gr.Dropdown(
+                    label="Trạng thái",
+                    choices=_EDIT_STATUS_CHOICES,
+                    value="publish",
+                    interactive=True,
+                )
+
+                with gr.Row(visible=True, equal_height=False) as price_row:
+                    edit_reg_price = gr.Textbox(label="Giá gốc", placeholder="VD: 5500000", lines=1, interactive=True)
+                    edit_sale_price = gr.Textbox(label="Giá khuyến mại", placeholder="Để trống nếu không giảm", lines=1, interactive=True)
+
                 with gr.Row(equal_height=False):
-                    with gr.Column(scale=5, min_width=360):
-                        edit_title = gr.Textbox(label="Tiêu đề", lines=1, interactive=True)
-                        edit_status = gr.Dropdown(
-                            label="Trạng thái",
-                            choices=_EDIT_STATUS_CHOICES,
-                            value="publish",
-                            interactive=True,
+                    edit_categories = gr.Textbox(
+                        label="Danh mục",
+                        placeholder="Ngăn cách bằng dấu phẩy",
+                        lines=1,
+                        interactive=True,
+                    )
+                    edit_tags = gr.Textbox(
+                        label="Tag",
+                        placeholder="Ngăn cách bằng dấu phẩy",
+                        lines=1,
+                        interactive=True,
+                    )
+
+                with gr.Accordion("Mô tả ngắn (HTML)", open=False):
+                    edit_short_desc = gr.Code(
+                        label="Mô tả ngắn (HTML)",
+                        language="html",
+                        lines=4,
+                        interactive=True,
+                    )
+
+                with gr.Accordion("Đưa vào thùng rác WordPress", open=False):
+                    trash_confirm_chk = gr.Checkbox(
+                        label="Xác nhận chuyển bài này vào thùng rác WordPress",
+                        value=False,
+                    )
+                    with gr.Row(equal_height=False, elem_classes=["wpa-toolbar-row"]):
+                        trash_remote_btn = gr.Button(
+                            "Chuyển thùng rác",
+                            variant="stop",
+                            size="sm",
+                            scale=0,
+                            icon=icon_path("trash"),
                         )
+                    trash_remote_status = gr.HTML(value="")
 
-                        with gr.Row(visible=True, equal_height=False) as price_row:
-                            edit_reg_price = gr.Textbox(label="Giá gốc", placeholder="VD: 5500000", lines=1, interactive=True)
-                            edit_sale_price = gr.Textbox(label="Giá khuyến mại", placeholder="Để trống nếu không giảm", lines=1, interactive=True)
-
-                        with gr.Row(equal_height=False):
-                            edit_categories = gr.Textbox(
-                                label="Danh mục",
-                                placeholder="Ngăn cách bằng dấu phẩy",
-                                lines=1,
-                                interactive=True,
-                            )
-                            edit_tags = gr.Textbox(
-                                label="Tag",
-                                placeholder="Ngăn cách bằng dấu phẩy",
-                                lines=1,
-                                interactive=True,
-                            )
-
-                        with gr.Accordion("Mô tả ngắn", open=False):
-                            edit_short_desc = gr.Code(
-                                label="Mô tả ngắn (HTML)",
-                                language="html",
-                                lines=4,
-                                interactive=True,
-                            )
-
-                        with gr.Accordion("Thùng rác", open=False):
-                            trash_confirm_chk = gr.Checkbox(
-                                label="Xác nhận chuyển bài này vào thùng rác WordPress",
-                                value=False,
-                            )
-                            with gr.Row(equal_height=False, elem_classes=["wpa-toolbar-row"]):
-                                trash_remote_btn = gr.Button(
-                                    "Chuyển thùng rác",
-                                    variant="stop",
-                                    size="sm",
-                                    scale=0,
-                                    icon=icon_path("trash"),
-                                )
-                            trash_remote_status = gr.HTML(value="")
-
-                    with gr.Column(scale=7, min_width=460):
-                        with gr.Row(equal_height=False, elem_classes=["wpa-toolbar-row"]):
-                            toggle_content_btn = gr.Button(
-                                "Xem trước / Sửa HTML",
-                                variant="secondary",
-                                size="sm",
-                                scale=0,
-                                icon=icon_path("code"),
-                            )
-                        content_preview = gr.HTML(label="Xem trước nội dung", visible=True, max_height=480)
-                        edit_content = gr.Code(
-                            label="Nội dung HTML",
-                            language="html",
-                            lines=14,
-                            visible=False,
-                            interactive=True,
-                        )
-
+            with gr.Column(scale=7, min_width=460):
                 with gr.Row(equal_height=False, elem_classes=["wpa-toolbar-row"]):
-                    save_remote_btn = gr.Button(
-                        "Lưu lên WordPress",
-                        variant="primary",
-                        size="sm",
-                        scale=0,
-                        icon=icon_path("save"),
-                    )
-                    save_remote_status = gr.HTML(value="")
-
-            with gr.TabItem("Ảnh & Giữ nguyên URL"):
-                with gr.Row(equal_height=False, elem_classes=["wpa-studio-bar"]):
-                    plugin_status = gr.HTML(value=status_badge("neutral", "Chưa kiểm tra"), scale=1)
-                    check_plugin_btn = gr.Button(
-                        "Kiểm tra plugin",
+                    toggle_content_btn = gr.Button(
+                        "Xem trước / Sửa HTML",
                         variant="secondary",
-                        icon=icon_path("plug"),
                         size="sm",
                         scale=0,
+                        icon=icon_path("code"),
                     )
-                    plugin_zip_btn = gr.DownloadButton(
-                        "Tải plugin (.zip)",
-                        value=_safe_plugin_zip(),
-                        variant="secondary",
-                        icon=icon_path("download"),
-                        size="sm",
-                        scale=0,
-                    )
+                content_preview = gr.HTML(label="Xem trước nội dung", visible=True, max_height=600)
+                edit_content = gr.Code(
+                    label="Nội dung HTML",
+                    language="html",
+                    lines=16,
+                    visible=False,
+                    interactive=True,
+                )
 
-                with gr.Row(equal_height=False):
-                    with gr.Column(scale=4, min_width=300):
-                        with gr.Group(elem_classes=["wpa-wp-img-card"]):
-                            remote_vlist_html = gr.HTML(value=render_remote_images_vlist([]))
-                            remote_vlist_click = gr.Textbox(
-                                value="",
-                                show_label=False,
-                                container=False,
-                                interactive=True,
-                                visible=True,
-                                elem_id=REMOTE_VLIST_TARGET_ID,
-                                elem_classes=["wpa-vlist-bridge"],
-                            )
-                            post_images_gallery = gr.Gallery(
-                                label="Ảnh trong bài (đại diện, album, trong nội dung)",
-                                columns=4,
-                                rows=1,
-                                height=130,
-                                interactive=False,
-                                object_fit="contain",
-                                visible=False,
-                            )
-                            post_image_picker = gr.Dropdown(
-                                label="Chọn ảnh để chỉnh sửa",
-                                choices=[],
-                                value=None,
-                                interactive=True,
-                            )
-                            selected_url_html = gr.HTML(value=_format_selected_image_url_html(None))
-
-                    with gr.Column(scale=8, min_width=520):
-                        with gr.Accordion("Chỉnh ảnh nhanh", open=True):
-                            mini = build_mini_editor(
-                                mode="wp_remote",
-                                show_picker=False,
-                                slider_height=340,
-                                layout="horizontal",
-                            )
+        with gr.Row(equal_height=False, elem_classes=["wpa-sticky-bar"]):
+            save_remote_btn = gr.Button(
+                "Lưu lên WordPress",
+                variant="primary",
+                scale=0,
+                icon=icon_path("save"),
+            )
+            save_remote_status = gr.HTML(value="")
 
     # ── Gắn kết sự kiện ──────────────────────────────────────────────────────
-    has_crop_editor = "crop_editor" in mini
     detail_outputs = [
         detail_panel,
         active_detail_state,
@@ -894,27 +832,10 @@ def build_tab_remote() -> dict[str, Any]:
         save_remote_status,
         trash_confirm_chk,
         trash_remote_status,
-        post_images_gallery,
-        post_image_picker,
-        selected_url_html,
-        mini["active_original_state"],
-        mini["active_edited_state"],
-        mini["active_wp_item_state"],
-        mini["transform_state"],
-        mini["slider"],
-        mini["meta_html"],
-        mini["status_html"],
     ]
-    if has_crop_editor:
-        detail_outputs.append(mini["crop_editor"])
-    detail_outputs.append(remote_vlist_html)
 
-    def _with_detail_extras(res: tuple) -> tuple:
-        extra: list[Any] = []
-        if has_crop_editor:
-            extra.append(res[20] or None)
-        extra.append(render_remote_images_vlist(res[2], selected_index=0))
-        return (*res, *extra)
+    def _open_remote_slim(site_val, ptype_val, wp_id):
+        return on_open_remote_detail(site_val, ptype_val, wp_id)[:17]
 
     load_btn.click(
         fn=load_remote_with_choices,
@@ -930,7 +851,7 @@ def build_tab_remote() -> dict[str, Any]:
                 wp_id = int(str(row[0]).lstrip("#").strip())
         except Exception as e:
             logger.warning("Không đọc được WP ID từ dòng bảng: %s", e)
-        return _with_detail_extras(on_open_remote_detail(site_val, ptype_val, wp_id))
+        return _open_remote_slim(site_val, ptype_val, wp_id)
 
     table.select(
         fn=_on_table_select,
@@ -940,7 +861,7 @@ def build_tab_remote() -> dict[str, Any]:
 
     def _on_open_btn(choice_str, site_val, ptype_val):
         wp_id = _parse_wp_id_from_choice(choice_str)
-        return _with_detail_extras(on_open_remote_detail(site_val, ptype_val, wp_id))
+        return _open_remote_slim(site_val, ptype_val, wp_id)
 
     open_detail_btn.click(
         fn=_on_open_btn,
@@ -988,84 +909,6 @@ def build_tab_remote() -> dict[str, Any]:
         outputs=[table, info, item_selector, remote_items_state],
     )
 
-    check_plugin_btn.click(
-        fn=on_check_remote_plugin,
-        inputs=[site],
-        outputs=[plugin_status],
-    )
-
-    image_select_outputs = [
-        selected_url_html,
-        mini["active_original_state"],
-        mini["active_edited_state"],
-        mini["active_wp_item_state"],
-        mini["transform_state"],
-        mini["slider"],
-        mini["meta_html"],
-        mini["status_html"],
-    ]
-    if has_crop_editor:
-        image_select_outputs.append(mini["crop_editor"])
-    image_select_outputs.append(remote_vlist_html)
-
-    def _on_pick_image(choice, site_val, images_list):
-        images = list(images_list or [])
-        idx = _parse_image_index(choice, len(images)) if images else 0
-        res = on_select_post_image(choice, site_val, images)
-        extra: list[Any] = []
-        if has_crop_editor:
-            extra.append(res[1] or None)
-        extra.append(render_remote_images_vlist(images, selected_index=idx))
-        return (*res, *extra)
-
-    post_image_picker.input(
-        fn=_on_pick_image,
-        inputs=[post_image_picker, site, post_images_state],
-        outputs=image_select_outputs,
-    )
-
-    def _on_remote_vlist_click(payload, site_val, images_list):
-        images = list(images_list or [])
-        idx = parse_vlist_click(payload, len(images))
-        if idx is None or not images:
-            return (gr.update(), *[gr.update()] * len(image_select_outputs))
-        choice = _format_image_choice(idx, images[idx])
-        res = _on_pick_image(choice, site_val, images)
-        return (gr.update(value=choice), *res)
-
-    remote_vlist_click.change(
-        fn=_on_remote_vlist_click,
-        inputs=[remote_vlist_click, site, post_images_state],
-        outputs=[post_image_picker, *image_select_outputs],
-    )
-
-    def _on_gallery_select(evt: gr.SelectData, site_val, images_list):
-        images = list(images_list or [])
-        idx = evt.index if isinstance(evt.index, int) else 0
-        if not images or idx < 0 or idx >= len(images):
-            return (gr.update(), *[gr.update()] * len(image_select_outputs))
-        choice = _format_image_choice(idx, images[idx])
-        res = _on_pick_image(choice, site_val, images)
-        return (gr.update(value=choice), *res)
-
-    post_images_gallery.select(
-        fn=_on_gallery_select,
-        inputs=[site, post_images_state],
-        outputs=[post_image_picker, *image_select_outputs],
-    )
-
-    mini["replace_wp_btn"].click(
-        fn=on_replace_post_wp_image,
-        inputs=[site, mini["active_wp_item_state"], mini["active_edited_state"]],
-        outputs=[mini["status_html"]],
-    )
-
-    mini["restore_wp_btn"].click(
-        fn=on_restore_post_wp_image,
-        inputs=[site, mini["active_wp_item_state"]],
-        outputs=[mini["status_html"]],
-    )
-
     return {
         "site": site,
         "post_type": post_type,
@@ -1089,12 +932,4 @@ def build_tab_remote() -> dict[str, Any]:
         "save_remote_btn": save_remote_btn,
         "trash_confirm_chk": trash_confirm_chk,
         "trash_remote_btn": trash_remote_btn,
-        "plugin_status": plugin_status,
-        "check_plugin_btn": check_plugin_btn,
-        "plugin_zip_btn": plugin_zip_btn,
-        "post_images_gallery": post_images_gallery,
-        "remote_vlist_html": remote_vlist_html,
-        "remote_vlist_click": remote_vlist_click,
-        "post_image_picker": post_image_picker,
-        "mini_editor": mini,
     }

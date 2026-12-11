@@ -115,37 +115,17 @@ def build_tab_scheduler() -> dict:
         label="Danh sách lịch hẹn",
         interactive=False,
         wrap=True,
-        max_height=220,
+        max_height=280,
     )
 
     with gr.Row(equal_height=False):
         with gr.Column(scale=5, min_width=340):
             job_id_input = gr.Textbox(
                 label="ID lịch đăng",
-                placeholder="Chọn dòng trên bảng hoặc nhập ID (VD: 1, 2)",
+                placeholder="Bấm một dòng trên bảng hoặc nhập ID (VD: 1, 2)",
                 lines=1,
             )
             action_status = gr.Markdown("", elem_classes=["wpa-live-status"])
-
-            with gr.Accordion("Thao tác hàng loạt", open=False) as multi_box:
-                job_pick = gr.CheckboxGroup(label="Chọn lịch", choices=_job_choices(), value=[])
-                with gr.Row(equal_height=False):
-                    multi_action = gr.Radio(
-                        label="Hành động",
-                        choices=[("Hủy lịch", "Hủy lịch"), ("Xóa", "Xóa")],
-                        value="Hủy lịch",
-                        scale=2,
-                    )
-                    multi_confirm = gr.Checkbox(label="Xác nhận xóa", value=False, scale=0, min_width=130)
-                with gr.Row(equal_height=False, elem_classes=["wpa-toolbar-row"]):
-                    multi_btn = gr.Button(
-                        "Thực hiện",
-                        variant="primary",
-                        size="sm",
-                        scale=0,
-                        icon=icon_path("check"),
-                    )
-                multi_status = gr.Markdown("")
 
         with gr.Column(scale=7, min_width=420):
             tax = tr.build_taxonomy_widgets(
@@ -194,12 +174,6 @@ def build_tab_scheduler() -> dict:
     def _on_confirm_delete_job(job_id_raw: str):
         df, msg = handle_delete_job(job_id_raw)
         return df, msg, gr.update(visible=True), gr.update(visible=False)
-
-    multi_box.expand(fn=lambda: gr.update(choices=_job_choices(), value=[]), outputs=[job_pick])
-    multi_btn.click(
-        fn=handle_batch_jobs, inputs=[job_pick, multi_action, multi_confirm],
-        outputs=[jobs_table, multi_status, job_pick],
-    )
 
     refresh_btn.click(fn=fetch_scheduler_data, inputs=[], outputs=[jobs_table])
     cancel_btn.click(fn=handle_cancel_job, inputs=[job_id_input], outputs=[jobs_table, action_status])

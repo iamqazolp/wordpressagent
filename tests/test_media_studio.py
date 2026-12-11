@@ -69,7 +69,6 @@ def test_contract_exports():
     assert isinstance(get_upscale_engine_name(), str)
     assert isinstance(is_rembg_ready(), bool)
     assert isinstance(is_ai_upscaler_ready(), bool)
-    assert is_ai_upscaler_ready() is True
     p = EditParams()
     assert p.resize_preset == "keep"
     assert p.fit_mode == "contain_pad"
@@ -101,7 +100,8 @@ def test_edit_image_and_batch_with_watermark(tmp_path, mem_db):
     assert all(r.success for r in batch)
     assert (batch[0].new_width, batch[0].new_height) == (400, 300)
     assert (batch[1].new_width, batch[1].new_height) == (360, 240)
-    assert batch[0].upscale_engine == "Real-ESRGAN AI"
+    expected_engine = "Real-ESRGAN AI" if is_ai_upscaler_ready() else "Tiêu chuẩn"
+    assert batch[0].upscale_engine == expected_engine
     assert Path(batch[0].output_path).suffix == ".jpg"
     assert Path(batch[1].output_path).suffix == ".png"
 

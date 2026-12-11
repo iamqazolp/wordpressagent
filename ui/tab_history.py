@@ -1804,33 +1804,6 @@ def build_tab_history(db_session=None) -> dict:
 
     pull_status_banner = gr.HTML(value="", visible=False, elem_classes=["wpa-sync-banner"])
 
-    # ── Collapsible Multi-Select & Bulk Bar ──────────────────────────────────
-    with gr.Accordion("Thao tác hàng loạt", open=False) as multi_box:
-        multi_pick = gr.CheckboxGroup(label="Chọn bài", choices=[], value=[])
-        with gr.Row(equal_height=False, elem_classes=["wpa-toolbar-row"]):
-            multi_all_btn = gr.Button("Chọn tất cả", size="sm", scale=0)
-            multi_none_btn = gr.Button("Bỏ chọn", size="sm", scale=0)
-
-        with gr.Row(equal_height=False, elem_classes=["wpa-sticky-bulk"]):
-            bulk_status_dd = gr.Dropdown(
-                label="Đổi trạng thái",
-                choices=[("Không đổi", ""), ("Đã đăng", "publish"), ("Nháp WP", "draft")],
-                value="",
-                scale=2,
-            )
-            bulk_price_pct = gr.Number(label="Điều chỉnh giá (%)", value=0, precision=1, scale=1)
-            bulk_push_chk = gr.Checkbox(label="Đẩy lên WP", value=False, scale=0, min_width=115)
-            bulk_apply_btn = gr.Button(
-                "Cập nhật hàng loạt",
-                variant="primary",
-                size="sm",
-                icon=icon_path("check"),
-                scale=0,
-            )
-        bulk_quick_result = gr.Markdown("")
-
-        multi = batch_ui.build_batch_controls()
-
     # ── Master Posts Table ───────────────────────────────────────────────────
     history_table = gr.Dataframe(
         value=init_df,
@@ -1855,166 +1828,90 @@ def build_tab_history(db_session=None) -> dict:
         force_push_btn = gr.Button("Ghi đè lên WP", variant="stop", size="sm", icon=icon_path("upload"), scale=0)
         pull_one_btn = gr.Button("Lấy bản từ WP", variant="secondary", size="sm", icon=icon_path("download"), scale=0)
 
-    # ── Full-Width Sub-Tabs Post Detail Editor ───────────────────────────────
-    remote_images_state = gr.State(init_remote_imgs)
+    # ── Clean 2-Column Post Detail Editor (ZERO nested tabs, ZERO image editor) ─
+    with gr.Row(equal_height=False):
+        with gr.Column(scale=5, min_width=360):
+            post_info_box = gr.Markdown(init_info_md)
+            title_input = gr.Textbox(label="Tiêu đề", value=init_title, lines=1, interactive=True)
 
-    with gr.Tabs():
-        with gr.TabItem("Nội dung & Xem trước"):
             with gr.Row(equal_height=False):
-                with gr.Column(scale=5, min_width=360):
-                    post_info_box = gr.Markdown(init_info_md)
-                    title_input = gr.Textbox(label="Tiêu đề", value=init_title, lines=1, interactive=True)
+                reg_price_input = gr.Textbox(label="Giá gốc", value=init_reg_price, lines=1, interactive=True)
+                sale_price_input = gr.Textbox(
+                    label="Giá khuyến mại", value=init_sale_price, lines=1, interactive=True
+                )
 
-                    with gr.Row(equal_height=False):
-                        reg_price_input = gr.Textbox(label="Giá gốc", value=init_reg_price, lines=1, interactive=True)
-                        sale_price_input = gr.Textbox(
-                            label="Giá khuyến mại", value=init_sale_price, lines=1, interactive=True
-                        )
-
-                    with gr.Row(equal_height=False):
-                        sku_input = gr.Textbox(label="SKU", value=init_sku, lines=1, interactive=True, scale=1)
-                        stock_status_dd = gr.Dropdown(
-                            label="Kho hàng",
-                            choices=_STOCK_CHOICES,
-                            value=init_stock,
-                            interactive=True,
-                            scale=1,
-                        )
-                        slug_input = gr.Textbox(label="Slug", value=init_slug, lines=1, interactive=True, scale=2)
-
-                    with gr.Row(equal_height=False):
-                        post_type_selector = gr.Radio(
-                            choices=["Sản phẩm WooCommerce", "Bài viết Blog"], value=init_post_type, visible=False
-                        )
-                        post_status_selector = gr.Radio(
-                            label="Trạng thái đăng",
-                            choices=[("Nháp WP", "draft"), ("Công khai", "publish")],
-                            value=init_post_status,
-                        )
-
-                    with gr.Accordion("Mô tả ngắn (HTML)", open=False):
-                        short_desc_input = gr.Code(
-                            label="HTML", value=init_short_desc, language="html", lines=4, interactive=True
-                        )
-
-                    tax = tr.build_taxonomy_widgets(section_header("Danh mục & tag", icon="sliders"))
-
-                with gr.Column(scale=7, min_width=460):
-                    with gr.Row(equal_height=False, elem_classes=["wpa-toolbar-row"]):
-                        toggle_history_edit_btn = gr.Button(
-                            "Xem / sửa HTML", size="sm", icon=icon_path("code"), scale=0
-                        )
-                    history_edit_mode = gr.State(False)
-
-                    preview_output = gr.HTML(label="Xem trước", value=init_preview_html, visible=True, max_height=560)
-                    html_editor = gr.Code(
-                        label="Mã HTML", value=init_raw_html, language="html", visible=False, interactive=True
-                    )
-
-        with gr.TabItem("Ảnh & Chỉnh nhanh"):
             with gr.Row(equal_height=False):
-                with gr.Column(scale=4, min_width=300):
-                    gr.HTML(
-                        section_header(
-                            "Danh sách ảnh bài viết",
-                            icon="image",
-                            subtitle="Bấm ảnh để mở ngay trong Chỉnh ảnh nhanh",
-                        )
-                    )
-                    history_vlist_html = gr.HTML(value=render_history_vlist(init_images or [], selected_index=0))
-                    history_vlist_click = gr.Textbox(
-                        value="",
-                        show_label=False,
-                        container=False,
-                        interactive=True,
-                        visible=True,
-                        elem_id=HISTORY_VLIST_TARGET_ID,
-                        elem_classes=["wpa-vlist-bridge"],
-                    )
-                    # Giữ images_gallery ẩn để tương thích 100% với main_ui.py & tests/test_service_posts.py
-                    images_gallery = gr.Gallery(
-                        label="Ảnh bài viết",
-                        value=init_images,
-                        columns=4,
-                        rows=1,
-                        height=120,
-                        object_fit="contain",
-                        allow_preview=False,
-                        interactive=True,
-                        visible=False,
-                    )
-                    images_upload = gr.File(
-                        label="Thêm ảnh",
-                        file_count="multiple",
-                        file_types=["image"],
-                        height=84,
-                        interactive=True,
-                        elem_classes=["wpa-upload-paired"],
-                    )
-                    with gr.Row(equal_height=False):
-                        opt_img_chk = gr.Checkbox(label="Nén WebP", value=True, scale=0, min_width=95)
-                        watermark_chk = gr.Checkbox(label="Watermark", value=True, scale=0, min_width=105)
-                        remove_bg_chk = gr.Checkbox(label="Tách nền", value=False, scale=0, min_width=95)
+                post_type_selector = gr.Radio(
+                    label="Loại bài",
+                    choices=["Sản phẩm WooCommerce", "Bài viết Blog"],
+                    value=init_post_type,
+                )
+                post_status_selector = gr.Radio(
+                    label="Trạng thái đăng",
+                    choices=[("Nháp WP", "draft"), ("Công khai", "publish")],
+                    value=init_post_status,
+                )
 
-                    with gr.Group(visible=bool(init_remote_imgs), elem_classes=["wpa-wp-img-card"]) as remote_img_box:
-                        remote_img_picker = gr.Dropdown(
-                            label="Ảnh trên WordPress (ghi đè giữ nguyên URL)",
-                            choices=init_remote_choices,
-                            value=init_remote_first,
-                            interactive=True,
-                        )
-                        remote_img_url_html = gr.HTML(value=init_remote_url_html)
-                        with gr.Row(equal_height=False, elem_classes=["wpa-toolbar-row"]):
-                            load_remote_img_btn = gr.Button(
-                                "Nạp ảnh WP", size="sm", icon=icon_path("download"), scale=0
-                            )
-                            replace_wp_img_btn = gr.Button(
-                                "Ghi đè giữ URL",
-                                variant="primary",
-                                size="sm",
-                                icon=icon_path("upload"),
-                                scale=0,
-                            )
-                            with gr.Row(visible=False, elem_classes=["wpa-confirm-inline"]) as confirm_wp_img_row:
-                                confirm_wp_img_label = gr.HTML('<span class="wpa-confirm-label">Ghi đè ảnh WP?</span>')
-                                confirm_wp_img_yes = gr.Button(
-                                    "Xác nhận ghi đè",
-                                    variant="stop",
-                                    size="sm",
-                                    icon=icon_path("check"),
-                                    scale=0,
-                                )
-                                confirm_wp_img_no = gr.Button(
-                                    "Hủy",
-                                    variant="secondary",
-                                    size="sm",
-                                    icon=icon_path("x"),
-                                    scale=0,
-                                    elem_classes=["wpa-confirm-cancel"],
-                                )
-                            restore_wp_img_btn = gr.Button(
-                                "Khôi phục gốc",
-                                variant="secondary",
-                                size="sm",
-                                icon=icon_path("undo"),
-                                scale=0,
-                            )
-                        remote_img_status = gr.HTML(value="", elem_classes=["wpa-live-status"])
+            tax = tr.build_taxonomy_widgets(section_header("Danh mục & tag", icon="sliders"))
 
-                with gr.Column(scale=8, min_width=520):
-                    with gr.Accordion("Chỉnh ảnh nhanh", open=True) as mini_editor_acc:
-                        mini_editor = build_mini_editor(
-                            mode="history",
-                            show_picker=True,
-                            hide_picker=True,
-                            slider_height=340,
-                            initial_paths=init_images or [],
-                            layout="horizontal",
-                        )
+            with gr.Accordion("Ảnh bài viết", open=False):
+                history_vlist_html = gr.HTML(
+                    value=render_vertical_image_list(init_images or [], selected_index=-1, target_elem_id="")
+                )
+                images_gallery = gr.Gallery(
+                    label="Ảnh bài viết",
+                    value=init_images,
+                    columns=4,
+                    rows=1,
+                    height=120,
+                    object_fit="contain",
+                    allow_preview=False,
+                    interactive=False,
+                    visible=False,
+                )
+                images_upload = gr.File(
+                    label="Thêm ảnh mới",
+                    file_count="multiple",
+                    file_types=["image"],
+                    height=84,
+                    interactive=True,
+                    elem_classes=["wpa-upload-paired"],
+                )
+                with gr.Row(equal_height=False):
+                    opt_img_chk = gr.Checkbox(label="Nén WebP", value=True, scale=0, min_width=105)
+                    watermark_chk = gr.Checkbox(label="Watermark", value=True, scale=0, min_width=110)
+                    remove_bg_chk = gr.Checkbox(label="Tách nền", value=False, visible=False)
 
-        with gr.TabItem("Đồng bộ WP"):
-            sync_comps = build_history_sync(
-                post_selector, site_filter, status_filter, history_table, fetch_history_data
+            with gr.Accordion("Chi tiết thêm (SKU, Kho, Slug, Mô tả ngắn)", open=False):
+                with gr.Row(equal_height=False):
+                    sku_input = gr.Textbox(label="SKU", value=init_sku, lines=1, interactive=True, scale=1)
+                    stock_status_dd = gr.Dropdown(
+                        label="Kho hàng",
+                        choices=_STOCK_CHOICES,
+                        value=init_stock,
+                        interactive=True,
+                        scale=1,
+                    )
+                    slug_input = gr.Textbox(label="Slug", value=init_slug, lines=1, interactive=True, scale=2)
+                short_desc_input = gr.Code(
+                    label="Mô tả ngắn (HTML)", value=init_short_desc, language="html", lines=4, interactive=True
+                )
+
+            with gr.Accordion("Đồng bộ & Thùng rác WP", open=False):
+                sync_comps = build_history_sync(
+                    post_selector, site_filter, status_filter, history_table, fetch_history_data
+                )
+
+        with gr.Column(scale=7, min_width=460):
+            with gr.Row(equal_height=False, elem_classes=["wpa-toolbar-row"]):
+                toggle_history_edit_btn = gr.Button(
+                    "Xem / sửa HTML", size="sm", icon=icon_path("code"), scale=0
+                )
+            history_edit_mode = gr.State(False)
+
+            preview_output = gr.HTML(label="Xem trước", value=init_preview_html, visible=True, max_height=700)
+            html_editor = gr.Code(
+                label="Mã HTML", value=init_raw_html, language="html", visible=False, interactive=True
             )
 
     # ── Sticky Bottom Action Bar (1 context-aware primary WP button + 2-step delete) ──
@@ -2102,12 +1999,10 @@ def build_tab_history(db_session=None) -> dict:
         builder_banner,
         conflict_banner,
         conflict_row,
-        remote_images_state,
-        remote_img_box,
-        remote_img_picker,
-        remote_img_url_html,
-        remote_img_status,
     ]
+
+    def _select_extra_slim(choice: str | None):
+        return on_select_history_post_extra(choice)[:6]
 
     def _sync_post_action_buttons(choice: str | None):
         pid = extract_id_from_choice(choice)
@@ -2131,7 +2026,7 @@ def build_tab_history(db_session=None) -> dict:
             inputs=[post_selector],
             outputs=detail_outputs,
         ).then(
-            fn=on_select_history_post_extra,
+            fn=_select_extra_slim,
             inputs=[post_selector],
             outputs=extra_detail_outputs,
         ).then(
@@ -2139,72 +2034,6 @@ def build_tab_history(db_session=None) -> dict:
             inputs=[post_selector],
             outputs=[push_wp_btn, publish_single_btn, delete_btn, confirm_delete_row],
         )
-
-    def _multi_choices(site_f, status_f, search_q, sync_f, cat_f, sort_f, miss_i, miss_c, d_from="", d_to=""):
-        _, choices, _ = fetch_history_filtered(
-            site_filter=site_f,
-            status_filter=status_f,
-            search=search_q,
-            sync_filter=sync_f,
-            cat_filter=cat_f,
-            sort_by=sort_f,
-            missing_images=miss_i,
-            missing_category=miss_c,
-            date_from=d_from,
-            date_to=d_to,
-        )
-        return gr.update(choices=[c for c in choices if c.startswith("#")], value=[])
-
-    def _multi_select_all(site_f, status_f, search_q, sync_f, cat_f, sort_f, miss_i, miss_c, d_from="", d_to=""):
-        _, choices, _ = fetch_history_filtered(
-            site_filter=site_f,
-            status_filter=status_f,
-            search=search_q,
-            sync_filter=sync_f,
-            cat_filter=cat_f,
-            sort_by=sort_f,
-            missing_images=miss_i,
-            missing_category=miss_c,
-            date_from=d_from,
-            date_to=d_to,
-        )
-        return gr.update(value=[c for c in choices if c.startswith("#")])
-
-    _multi_args = dict(fn=_multi_choices, inputs=filter_inputs, outputs=[multi_pick])
-    multi_box.expand(**_multi_args)
-    multi_all_btn.click(fn=_multi_select_all, inputs=filter_inputs, outputs=[multi_pick])
-    multi_none_btn.click(fn=lambda: gr.update(value=[]), outputs=[multi_pick])
-
-    def _after_batch(site_f, status_f, search_q, sync_f, cat_f, sort_f, miss_i, miss_c, d_from="", d_to=""):
-        df, choices, count_html = fetch_history_filtered(
-            site_filter=site_f,
-            status_filter=status_f,
-            search=search_q,
-            sync_filter=sync_f,
-            cat_filter=cat_f,
-            sort_by=sort_f,
-            missing_images=miss_i,
-            missing_category=miss_c,
-            date_from=d_from,
-            date_to=d_to,
-        )
-        multi_update = gr.update(choices=[c for c in choices if c.startswith("#")], value=[])
-        return df, gr.update(choices=choices, value=choices[0] if choices else None), multi_update, count_html
-
-    batch_ui.wire_batch(
-        multi,
-        multi_pick,
-        then_fn=_after_batch,
-        then_inputs=filter_inputs,
-        then_outputs=[history_table, post_selector, multi_pick, filter_count_html],
-    )
-
-    bulk_apply_btn.click(
-        fn=on_bulk_quick_update,
-        inputs=[multi_pick, bulk_status_dd, bulk_price_pct, bulk_push_chk, *filter_inputs],
-        outputs=[bulk_quick_result, history_table, post_selector, filter_count_html, multi_pick],
-        show_progress=True,
-    )
 
     # Wire every rich filter control instantaneously
     for ctrl in (
@@ -2216,7 +2045,6 @@ def build_tab_history(db_session=None) -> dict:
         missing_cat_chk,
     ):
         _wire_select_detail(ctrl.change(fn=on_filter_posts, inputs=filter_inputs, outputs=filter_outputs))
-        ctrl.change(**_multi_args)
 
     _wire_select_detail(search_input.submit(fn=on_filter_posts, inputs=filter_inputs, outputs=filter_outputs))
     _wire_select_detail(search_input.change(fn=on_filter_posts, inputs=filter_inputs, outputs=filter_outputs))
@@ -2226,7 +2054,7 @@ def build_tab_history(db_session=None) -> dict:
             fn=on_date_preset_change,
             inputs=[date_preset, *filter_inputs],
             outputs=[date_from, date_to, *filter_outputs],
-        ).then(**_multi_args)
+        )
     )
 
     def _on_manual_date_filter(*f_args):
@@ -2242,14 +2070,14 @@ def build_tab_history(db_session=None) -> dict:
                 fn=_on_manual_date_filter,
                 inputs=filter_inputs,
                 outputs=[date_preset, *filter_outputs],
-            ).then(**_multi_args)
+            )
         )
         _wire_select_detail(
             date_ctrl.blur(
                 fn=_on_manual_date_filter,
                 inputs=filter_inputs,
                 outputs=[date_preset, *filter_outputs],
-            ).then(**_multi_args)
+            )
         )
 
     def _on_site_filter_change(site_f, status_f, search_q, sync_f, _cat_f, sort_f, miss_i, miss_c, d_from="", d_to=""):
@@ -2280,10 +2108,8 @@ def build_tab_history(db_session=None) -> dict:
             outputs=[history_table, post_selector, filter_count_html, cat_filter],
         )
     )
-    site_filter.change(**_multi_args)
 
     _wire_select_detail(refresh_btn.click(fn=on_filter_posts, inputs=filter_inputs, outputs=filter_outputs))
-    refresh_btn.click(**_multi_args)
 
     _wire_select_detail(
         reset_filter_btn.click(
@@ -2347,7 +2173,7 @@ def build_tab_history(db_session=None) -> dict:
         inputs=[post_selector],
         outputs=detail_outputs,
     ).then(
-        fn=on_select_history_post_extra,
+        fn=_select_extra_slim,
         inputs=[post_selector],
         outputs=extra_detail_outputs,
     ).then(
@@ -2550,149 +2376,15 @@ def build_tab_history(db_session=None) -> dict:
         )
     )
 
-    # Wire Mini Image Editor + Vertical Image List + Remote WP Image Replace
-    wire_history_mini_editor(mini_editor, post_selector, images_gallery)
-
-    def _sync_vlist_from_gallery(gal, cur_choice):
+    # Đồng bộ danh sách ảnh dọc gọn khi gallery đổi (không dùng Mini Image Editor)
+    def _sync_vlist_from_gallery(gal):
         paths = extract_gallery_paths(gal)
-        idx = parse_indexed_choice(cur_choice, len(paths)) if paths else 0
-        return render_history_vlist(paths, selected_index=idx)
+        return render_vertical_image_list(paths, selected_index=-1, target_elem_id="")
 
     images_gallery.change(
         fn=_sync_vlist_from_gallery,
-        inputs=[images_gallery, mini_editor["picker"]],
+        inputs=[images_gallery],
         outputs=[history_vlist_html],
-    )
-
-    if mini_editor.get("picker") is not None:
-        def _sync_vlist_from_picker(choice, paths):
-            items = [p for p in (paths or []) if p]
-            idx = parse_indexed_choice(choice, len(items)) if items else 0
-            return render_history_vlist(items, selected_index=idx)
-
-        mini_editor["picker"].input(
-            fn=_sync_vlist_from_picker,
-            inputs=[mini_editor["picker"], mini_editor["paths_state"]],
-            outputs=[history_vlist_html],
-        )
-
-    history_vlist_click.change(
-        fn=on_history_vlist_click,
-        inputs=[history_vlist_click, mini_editor["paths_state"], images_gallery],
-        outputs=[
-            history_vlist_html,
-            mini_editor_acc,
-            mini_editor["paths_state"],
-            mini_editor["picker"],
-            mini_editor["active_original_state"],
-            mini_editor["active_edited_state"],
-            mini_editor["transform_state"],
-            mini_editor["slider"],
-            mini_editor["crop_editor"],
-            mini_editor["meta_html"],
-            mini_editor["status_html"],
-        ],
-    ).then(
-        fn=lambda orig: orig,
-        inputs=[mini_editor["active_original_state"]],
-        outputs=[mini_editor["source_original_state"]],
-    )
-
-    images_gallery.select(
-        fn=on_gallery_image_select,
-        inputs=[mini_editor["paths_state"], images_gallery],
-        outputs=[
-            mini_editor_acc,
-            mini_editor["paths_state"],
-            mini_editor["picker"],
-            mini_editor["active_original_state"],
-            mini_editor["active_edited_state"],
-            mini_editor["transform_state"],
-            mini_editor["slider"],
-            mini_editor["crop_editor"],
-            mini_editor["meta_html"],
-            mini_editor["status_html"],
-        ],
-    ).then(
-        fn=lambda orig: orig,
-        inputs=[mini_editor["active_original_state"]],
-        outputs=[mini_editor["source_original_state"]],
-    )
-
-    remote_load_outputs = [
-        mini_editor_acc,
-        remote_img_url_html,
-        mini_editor["active_original_state"],
-        mini_editor["active_edited_state"],
-        mini_editor["active_wp_item_state"],
-        mini_editor["transform_state"],
-        mini_editor["slider"],
-        mini_editor["crop_editor"],
-        mini_editor["meta_html"],
-        mini_editor["status_html"],
-        remote_img_status,
-    ]
-    remote_img_picker.input(
-        fn=on_load_history_remote_image,
-        inputs=[post_selector, remote_img_picker, remote_images_state],
-        outputs=remote_load_outputs,
-    ).then(
-        fn=lambda orig: orig,
-        inputs=[mini_editor["active_original_state"]],
-        outputs=[mini_editor["source_original_state"]],
-    )
-    load_remote_img_btn.click(
-        fn=on_load_history_remote_image,
-        inputs=[post_selector, remote_img_picker, remote_images_state],
-        outputs=remote_load_outputs,
-    ).then(
-        fn=lambda orig: orig,
-        inputs=[mini_editor["active_original_state"]],
-        outputs=[mini_editor["source_original_state"]],
-    )
-
-    def _on_request_wp_img_replace(choice, wp_item, edited):
-        if not extract_id_from_choice(choice):
-            return gr.update(visible=True), gr.update(visible=False), gr.update(), format_status_html("warn", "Chưa chọn bài viết")
-        if not wp_item:
-            return gr.update(visible=True), gr.update(visible=False), gr.update(), format_status_html("warn", "Chưa nạp ảnh WordPress")
-        if not edited:
-            return gr.update(visible=True), gr.update(visible=False), gr.update(), format_status_html("warn", "Bấm Áp dụng chỉnh sửa trước khi ghi đè")
-        fname = wp_item.filename if isinstance(wp_item, RemoteMediaItem) else str(wp_item.get("filename") or "ảnh WP")
-        return (
-            gr.update(visible=False),
-            gr.update(visible=True),
-            f'<span class="wpa-confirm-label">Ghi đè {html.escape(fname)} trên WP?</span>',
-            format_status_html("warn", "Xác nhận ghi đè giữ URL", "Bản gốc được tự động sao lưu trên server WordPress"),
-        )
-
-    def _on_cancel_wp_img_replace():
-        return gr.update(visible=True), gr.update(visible=False), format_status_html("neutral", "Đã hủy ghi đè")
-
-    def _on_confirm_wp_img_replace(choice, wp_item, edited):
-        st = on_replace_history_wp_image(choice, wp_item, edited)
-        return gr.update(visible=True), gr.update(visible=False), st
-
-    replace_wp_img_btn.click(
-        fn=_on_request_wp_img_replace,
-        inputs=[post_selector, mini_editor["active_wp_item_state"], mini_editor["active_edited_state"]],
-        outputs=[replace_wp_img_btn, confirm_wp_img_row, confirm_wp_img_label, remote_img_status],
-    )
-    confirm_wp_img_no.click(
-        fn=_on_cancel_wp_img_replace,
-        inputs=[],
-        outputs=[replace_wp_img_btn, confirm_wp_img_row, remote_img_status],
-    )
-    confirm_wp_img_yes.click(
-        fn=_on_confirm_wp_img_replace,
-        inputs=[post_selector, mini_editor["active_wp_item_state"], mini_editor["active_edited_state"]],
-        outputs=[replace_wp_img_btn, confirm_wp_img_row, remote_img_status],
-        show_progress=True,
-    )
-    restore_wp_img_btn.click(
-        fn=on_restore_history_wp_image,
-        inputs=[post_selector, mini_editor["active_wp_item_state"]],
-        outputs=[remote_img_status],
     )
 
     return {
@@ -2728,17 +2420,6 @@ def build_tab_history(db_session=None) -> dict:
         "slug_input": slug_input,
         "images_gallery": images_gallery,
         "history_vlist_html": history_vlist_html,
-        "history_vlist_click": history_vlist_click,
-        "mini_editor": mini_editor,
-        "mini_editor_acc": mini_editor_acc,
-        "remote_images_state": remote_images_state,
-        "remote_img_box": remote_img_box,
-        "remote_img_picker": remote_img_picker,
-        "remote_img_url_html": remote_img_url_html,
-        "load_remote_img_btn": load_remote_img_btn,
-        "replace_wp_img_btn": replace_wp_img_btn,
-        "restore_wp_img_btn": restore_wp_img_btn,
-        "remote_img_status": remote_img_status,
         "images_upload": images_upload,
         "post_type_selector": post_type_selector,
         "post_status_selector": post_status_selector,
@@ -2753,9 +2434,4 @@ def build_tab_history(db_session=None) -> dict:
         "action_result_box": action_result_box,
         "post_info_box": post_info_box,
         "taxonomy": tax,
-        "bulk_status_dd": bulk_status_dd,
-        "bulk_price_pct": bulk_price_pct,
-        "bulk_push_chk": bulk_push_chk,
-        "bulk_apply_btn": bulk_apply_btn,
-        "bulk_quick_result": bulk_quick_result,
     }

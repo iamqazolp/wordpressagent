@@ -1,24 +1,18 @@
-# WordPress Agent — UI Preview (Round 6)
+# WordPress Agent — UI Preview (v1.8.0)
 
-Ảnh chụp thực tế từ trình duyệt Google Chrome (`1440×900`, chế độ sáng) sau khi nâng cấp danh sách ảnh dọc, khóa căn chỉnh thanh trượt Trước/Sau `0.00px`, tăng độ nét Real-ESRGAN AI và tối ưu bố cục 5 tab gọn gàng trong 1 màn hình.
+Ảnh chụp thực tế từ trình duyệt Google Chrome (`1440×900`, chế độ sáng) của giao diện tinh gọn gồm **5 tab phẳng** tập trung vào Tạo bài, Kho bài, Quản lý bài WP, Hẹn đăng và Cài đặt.
 
-## 1. Tạo bài — Ảnh & Chỉnh nhanh (Danh sách ảnh dọc + Slider căn chỉnh 0px + Làm nét AI)
-![Tạo bài Ảnh và Chỉnh nhanh](screenshots/r6_04_create_images_vlist.png)
+## 1. Tạo bài
+![Tạo bài](screenshots/v18_01_create.png)
 
-## 2. Studio ảnh — So sánh 2x Real-ESRGAN AI & Danh sách ảnh dọc
-![Studio ảnh So sánh 2x](screenshots/r6_05_studio_slider_2x.png)
+## 2. Kho bài
+![Kho bài](screenshots/v18_02_kho_bai.png)
 
-## 3. Studio ảnh — Cắt ảnh tương tác (Interactive Crop)
-![Studio ảnh Cắt ảnh](screenshots/r6_06_studio_crop.png)
+## 3. Quản lý bài WP
+![Quản lý bài WP](screenshots/v18_03_quan_ly_wp.png)
 
-## 4. Tạo bài — Thanh tạo nhanh & Nội dung / Xem trước
-![Tạo bài Nội dung](screenshots/r6_03_create_content.png)
+## 4. Hẹn đăng
+![Hẹn đăng](screenshots/v18_04_hen_dang.png)
 
-## 5. Bài viết — Bộ lọc theo ngày, bảng gọn & chi tiết 3 sub-tab
-![Bài viết](screenshots/r6_02_posts.png)
-
-## 6. Tổng quan — Bộ lọc ngày, KPI & biểu đồ
-![Tổng quan](screenshots/r6_01_dashboard.png)
-
-## 7. Cài đặt — Website & Template
-![Cài đặt](screenshots/r6_07_settings.png)
+## 5. Cài đặt
+![Cài đặt](screenshots/v18_05_cai_dat.png)

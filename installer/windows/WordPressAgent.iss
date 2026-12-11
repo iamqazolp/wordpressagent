@@ -72,10 +72,8 @@ Name: "desktopicon"; Description: "{cm:DesktopShortcut}"; GroupDescription: "{cm
 Type: filesandordirs; Name: "{app}\runtime"
 
 [Files]
-; Application source, assets, scripts, and bundled Python runtime (excluding data\models handled below)
-Source: "{#StagingDir}\*"; DestDir: "{app}"; Excludes: "data\models\*"; Flags: ignoreversion recursesubdirs createallsubdirs
-; Pre-bundled Real-ESRGAN AI model (do not overwrite if user already has it)
-Source: "{#StagingDir}\data\models\*"; DestDir: "{app}\data\models"; Flags: ignoreversion onlyifdoesntexist recursesubdirs createallsubdirs
+; Application source, assets, scripts, and bundled Python runtime (preserves user .env, data/, backups/)
+Source: "{#StagingDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 ; Desktop shortcut -> directly runs bundled pythonw.exe (zero console flash, custom indigo icon)

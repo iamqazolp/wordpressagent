@@ -199,71 +199,71 @@ def build_tab_sites(db_session=None) -> dict:
                 input_client_key = gr.Textbox(
                     label="WooCommerce Key",
                     placeholder="ck_...",
-                    info="WP Admin → WooCommerce → Cài đặt → Nâng cao → REST API",
+                    info="WooCommerce → Cài đặt → Nâng cao → REST API",
                 )
                 input_client_secret = gr.Textbox(
                     label="WooCommerce Secret",
                     placeholder="cs_...",
                     type="password",
-                    info="Đi kèm khóa Consumer Key ở bước tạo REST API",
+                    info="Khóa bí mật đi kèm Consumer Key",
                 )
 
             with gr.Row(equal_height=False):
                 input_wp_user = gr.Textbox(
                     label="WP Username",
                     placeholder="admin",
-                    info="Tên đăng nhập tài khoản quản trị WordPress",
+                    info="Tên đăng nhập quản trị WordPress",
                 )
                 input_wp_pass = gr.Textbox(
                     label="WP App Password",
                     placeholder="xxxx xxxx xxxx xxxx",
                     type="password",
-                    info="WP Admin → Thành viên → Hồ sơ → Mật khẩu ứng dụng (cần để tải ảnh & đồng bộ)",
+                    info="Thành viên → Hồ sơ → Mật khẩu ứng dụng",
                 )
 
-            gr.HTML(section_header("Watermark", icon="image"))
-            with gr.Row(equal_height=False):
-                with gr.Column(scale=1, min_width=200):
-                    input_watermark_file = gr.File(
-                        label="Logo (PNG / WebP)",
-                        file_types=["image"],
-                        type="filepath",
-                        height=86,
-                    )
-                    with gr.Row(equal_height=False, elem_classes=["wpa-toolbar-row"]):
-                        btn_clear_watermark = gr.Button(
-                            "Xóa logo",
-                            variant="secondary",
-                            size="sm",
-                            scale=0,
-                            icon=icon_path("trash"),
+            with gr.Accordion("Watermark logo (tùy chọn)", open=False):
+                with gr.Row(equal_height=False):
+                    with gr.Column(scale=1, min_width=200):
+                        input_watermark_file = gr.File(
+                            label="Logo (PNG / WebP)",
+                            file_types=["image"],
+                            type="filepath",
+                            height=86,
                         )
+                        with gr.Row(equal_height=False, elem_classes=["wpa-toolbar-row"]):
+                            btn_clear_watermark = gr.Button(
+                                "Xóa logo",
+                                variant="secondary",
+                                size="sm",
+                                scale=0,
+                                icon=icon_path("trash"),
+                            )
 
-                with gr.Column(scale=1, min_width=200):
-                    input_watermark_pos = gr.Dropdown(
-                        label="Vị trí",
-                        choices=[
-                            ("Dưới phải (Mặc định)", "bottom-right"),
-                            ("Dưới trái", "bottom-left"),
-                            ("Trên phải", "top-right"),
-                            ("Trên trái", "top-left"),
-                            ("Chính giữa", "center"),
-                        ],
-                        value="bottom-right",
-                    )
-                    input_watermark_opacity = gr.Slider(
-                        label="Độ mờ",
-                        minimum=0.1,
-                        maximum=1.0,
-                        value=0.7,
-                        step=0.05,
-                    )
-                    current_watermark_preview = gr.Image(
-                        label="Logo hiện tại",
-                        interactive=False,
-                        height=76,
-                        visible=False,
-                    )
+                    with gr.Column(scale=1, min_width=200):
+                        input_watermark_pos = gr.Dropdown(
+                            label="Vị trí",
+                            choices=[
+                                ("Dưới phải (Mặc định)", "bottom-right"),
+                                ("Dưới trái", "bottom-left"),
+                                ("Trên phải", "top-right"),
+                                ("Trên trái", "top-left"),
+                                ("Chính giữa", "center"),
+                            ],
+                            value="bottom-right",
+                        )
+                        input_watermark_opacity = gr.Slider(
+                            label="Độ mờ",
+                            minimum=0.1,
+                            maximum=1.0,
+                            value=0.7,
+                            step=0.05,
+                        )
+                        current_watermark_preview = gr.Image(
+                            label="Logo hiện tại",
+                            interactive=False,
+                            height=76,
+                            visible=False,
+                        )
 
     with gr.Row(equal_height=False, elem_classes=["wpa-sticky-bar"]):
         btn_test_site = gr.Button("Kiểm tra kết nối", variant="secondary", scale=0, icon=icon_path("plug"))

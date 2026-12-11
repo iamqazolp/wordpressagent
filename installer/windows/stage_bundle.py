@@ -340,27 +340,33 @@ def bundle_onnx_model(staging: Path, model_path: Path | None = None) -> Path:
     return dst
 
 
-def run_bundle_smoke_test(staging: Path, py_exe: Path) -> None:
+def run_bundle_smoke_test(staging: Path, py_exe: Path, with_image_studio: bool = False) -> None:
     """Verify the staged Windows bundle imports cleanly completely offline."""
+    ai_check = (
+        "import onnxruntime\n"
+        "from core import ai_upscaler\n"
+        "assert ai_upscaler.MODEL_PATH.is_file(), f'Missing model: {ai_upscaler.MODEL_PATH}'\n"
+        "assert ai_upscaler.is_ai_upscaler_available(), 'AI upscaler must be ready offline'\n"
+        if with_image_studio
+        else ""
+    )
     smoke_code = (
         "import os, sys, pathlib\n"
         "os.environ['GRADIO_ANALYTICS_ENABLED'] = 'False'\n"
         "os.environ['HF_HUB_DISABLE_TELEMETRY'] = '1'\n"
         "root = pathlib.Path.cwd()\n"
         "sys.path.insert(0, str(root))\n"
-        "import tkinter, sqlite3, ssl, gradio, onnxruntime, PIL, sqlalchemy, cryptography, apscheduler\n"
+        "import tkinter, sqlite3, ssl, gradio, PIL, sqlalchemy, cryptography, apscheduler\n"
         "if sys.platform == 'win32':\n"
         "    import tzdata\n"
         "from launcher import core as lcore\n"
         "assert lcore.is_bundled(root), 'is_bundled(root) must be True'\n"
         "assert not lcore.needs_install(root), 'needs_install(root) must be False for bundled build'\n"
-        "from core import ai_upscaler\n"
-        "assert ai_upscaler.MODEL_PATH.is_file(), f'Missing model: {ai_upscaler.MODEL_PATH}'\n"
-        "assert ai_upscaler.is_ai_upscaler_available(), 'AI upscaler must be ready offline'\n"
-        "from ui.main_ui import create_app\n"
+        + ai_check
+        + "from ui.main_ui import create_app\n"
         "demo = create_app()\n"
         "assert demo is not None\n"
-        "print('SMOKE_TEST_OK', 'python=', sys.version.split()[0], 'gradio=', gradio.__version__, 'ort=', onnxruntime.__version__)\n"
+        "print('SMOKE_TEST_OK', 'python=', sys.version.split()[0], 'gradio=', gradio.__version__)\n"
     )
     _run([str(py_exe), "-c", smoke_code], cwd=staging)
 
@@ -371,6 +377,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--python-version", default="3.12")
     ap.add_argument("--python-dir", type=Path, default=None, help="Use an existing standalone Python dir instead of downloading via uv.")
     ap.add_argument("--model-path", type=Path, default=None, help="Copy local realesr-general-x4v3.onnx instead of downloading.")
+    ap.add_argument("--with-image-studio", action="store_true", help="Also bundle Real-ESRGAN ONNX model for optional Image Studio.")
     ap.add_argument("--source-only", action="store_true", help="Only stage source files and validate zero secret leakage (skip runtime/deps/model).")
     ap.add_argument("--skip-smoke-test", action="store_true")
     args = ap.parse_args(argv)
@@ -385,10 +392,11 @@ def main(argv: list[str] | None = None) -> int:
     py_exe = install_standalone_python(args.staging, python_version=args.python_version, python_dir=args.python_dir)
     bundle_vc_runtime_dlls(args.staging)
     install_dependencies(args.staging, py_exe)
-    bundle_onnx_model(args.staging, model_path=args.model_path)
+    if args.with_image_studio:
+        bundle_onnx_model(args.staging, model_path=args.model_path)
 
     if not args.skip_smoke_test:
-        run_bundle_smoke_test(args.staging, py_exe)
+        run_bundle_smoke_test(args.staging, py_exe, with_image_studio=args.with_image_studio)
 
     # Remove any runtime DB created during smoke test so installer ships clean (keeping data/models/)
     data_dir = args.staging / "data"

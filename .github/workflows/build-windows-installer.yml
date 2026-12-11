@@ -89,7 +89,7 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Stage self-contained Windows bundle (Embedded Python + VC++ DLLs + Deps + Real-ESRGAN ONNX)
+      - name: Stage self-contained Windows bundle (Embedded Python + VC++ DLLs + Deps)
         shell: pwsh
         run: |
           python installer/windows/stage_bundle.py --python-version 3.12
@@ -132,7 +132,7 @@ jobs:
             "installer\windows\WordPressAgent.iss"
           Get-ChildItem "installer\windows\output"
 
-      - name: Real E2E verify (Vietnamese Unicode install path + HTTP boot + Real-ESRGAN AI + Backup + Uninstall)
+      - name: Real E2E verify (Vietnamese Unicode install path + HTTP boot + Backup + Uninstall)
         shell: pwsh
         run: |
           $ver = "${{ steps.meta.outputs.version }}"
@@ -204,7 +204,11 @@ jobs:
             ### Cài đặt nhanh trên Windows (1-Click, không cần cài Python)
             1. Tải **`WordPressAgent-Setup-${{ steps.meta.outputs.version }}.exe`** bên dưới.
             2. Bấm đúp → **Next → Install → Finish** (nếu Windows SmartScreen hỏi, chọn **More info → Run anyway**).
-            3. Mở biểu tượng **WordPress Agent** ngoài Desktop, nhập khoá Gemini API và sử dụng ngay (đã kèm sẵn Python 3.12, DLL Visual C++, toàn bộ thư viện và model AI Real-ESRGAN chạy offline — đã kiểm thử E2E trên đường dẫn có dấu tiếng Việt).
+            3. Mở biểu tượng **WordPress Agent** ngoài Desktop, nhập khoá API và sử dụng ngay (đã kèm sẵn Python 3.12, DLL Visual C++ và toàn bộ thư viện — đã kiểm thử E2E trên đường dẫn có dấu tiếng Việt).
+
+            ### Điểm mới ở v${{ steps.meta.outputs.version }}
+            - Tinh gọn giao diện còn đúng **5 tab phẳng**: **Tạo bài**, **Kho bài**, **Quản lý bài WP**, **Hẹn đăng**, **Cài đặt** (bỏ toàn bộ sửa ảnh AI & đăng hàng loạt để thao tác nhanh, gọn, ít cuộn trang).
+            - Bộ cài Windows gọn nhẹ hơn (không đóng gói sẵn ONNX/Real-ESRGAN mặc định).
 
             Xem hướng dẫn chi tiết kèm ảnh chụp màn hình tại [`docs/HUONG_DAN_CAI_DAT_WINDOWS.md`](docs/HUONG_DAN_CAI_DAT_WINDOWS.md).
 

@@ -792,7 +792,7 @@ footer, .built-with, a.built-with {
 .wpa-header-row {
   position: sticky !important;
   top: 0 !important;
-  z-index: 45 !important;
+  z-index: 140 !important;
   align-items: center !important;
   background: #0f172a !important;
   border: 1px solid #1e293b !important;
@@ -977,7 +977,7 @@ div.tab-nav,
 .gradio-container .contain > .tabs > .tab-wrapper {
   position: sticky !important;
   top: var(--wpa-header-h, 54px) !important;
-  z-index: 40 !important;
+  z-index: 130 !important;
   background: rgba(243, 244, 248, 0.96) !important;
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
@@ -1557,6 +1557,15 @@ a.secondary img {
   box-shadow: var(--shadow-card) !important;
 }
 
+.wpa-create-feedback:not(:has(.prose > *, .md > *)) {
+  display: none !important;
+}
+
+.wpa-inline-select-row {
+  align-items: flex-end !important;
+  gap: 8px !important;
+}
+
 .wpa-create-feedback .block,
 .wpa-create-feedback .prose,
 .wpa-create-feedback .md {
@@ -1951,7 +1960,8 @@ a.secondary img {
 .wpa-sticky-bar {
   position: sticky !important;
   bottom: 8px !important;
-  z-index: 35 !important;
+  z-index: 120 !important;
+  isolation: isolate !important;
   display: flex !important;
   flex-direction: row !important;
   flex-wrap: wrap !important;
@@ -2032,7 +2042,7 @@ a.secondary img {
 .wpa-sticky-bulk {
   position: sticky !important;
   bottom: 12px !important;
-  z-index: 36 !important;
+  z-index: 121 !important;
   background: #0f172a !important;
   color: #f8fafc !important;
   border: 1px solid #1e293b !important;

@@ -118,7 +118,7 @@ def test_build_tab_history_and_scheduler_smoke():
             h = tab_history.build_tab_history()
             s = tab_scheduler.build_tab_scheduler()
 
-    # Legacy compatibility keys required by ui/main_ui.py
+    # Core Kho bài keys required by ui/main_ui.py
     for k in (
         "site_filter",
         "status_filter",
@@ -130,7 +130,6 @@ def test_build_tab_history_and_scheduler_smoke():
         "reg_price_input",
         "sale_price_input",
         "images_gallery",
-        "mini_editor",
         "images_upload",
         "post_type_selector",
         "post_status_selector",
@@ -147,7 +146,7 @@ def test_build_tab_history_and_scheduler_smoke():
     ):
         assert k in h, f"Missing legacy key: {k}"
 
-    # New unified Posts hub keys
+    # Streamlined Kho bài keys (no image editor, no bulk operations)
     for k in (
         "search_input",
         "sync_filter",
@@ -171,26 +170,19 @@ def test_build_tab_history_and_scheduler_smoke():
         "stock_status_dd",
         "slug_input",
         "push_wp_btn",
-        "remote_img_box",
-        "remote_img_picker",
-        "replace_wp_img_btn",
-        "restore_wp_img_btn",
-        "bulk_apply_btn",
         "history_vlist_html",
-        "history_vlist_click",
     ):
         assert k in h, f"Missing new key: {k}"
+    assert "mini_editor" not in h
+    assert "bulk_apply_btn" not in h
 
-    # Compact master table + hidden legacy gallery + mounted Vertical Image List click bridge
+    # Compact master table + hidden legacy gallery
     assert h["history_table"].max_height == 220
     assert h["images_gallery"].visible is False
-    assert h["history_vlist_click"].visible is True
-    assert h["history_vlist_click"].elem_id == tab_history.HISTORY_VLIST_TARGET_ID
-    assert "wpa-vlist-bridge" in (h["history_vlist_click"].elem_classes or [])
 
     for k in ("taxonomy", "refresh_btn", "jobs_table", "job_id_input", "cancel_btn", "delete_btn", "action_status"):
         assert k in s
-    assert s["jobs_table"].max_height == 220
+    assert s["jobs_table"].max_height == 280
 
 
 # ── 2. Rich filter bar & table rendering ─────────────────────────────────────

@@ -4,9 +4,13 @@ import io
 from pathlib import Path
 
 import numpy as np
+import pytest
 from PIL import Image, ImageDraw, ImageFilter
 
 from core import ai_upscaler
+
+_HAS_ORT = ai_upscaler.is_ai_upscaler_available()
+_SKIP_NO_ORT = pytest.mark.skipif(not _HAS_ORT, reason="onnxruntime is optional in slim builds")
 from core.ai_upscaler import (
     AI_ENGINE_NAME,
     FALLBACK_ENGINE_NAME,
@@ -58,6 +62,7 @@ def _laplacian_variance(img: Image.Image) -> float:
     return float(np.var(lap))
 
 
+@_SKIP_NO_ORT
 def test_ai_upscaler_model_and_availability():
     assert is_ai_upscaler_available() is True
     model_file = ensure_model_downloaded()
@@ -66,6 +71,7 @@ def test_ai_upscaler_model_and_availability():
     assert model_file.stat().st_size > 1_000_000
 
 
+@_SKIP_NO_ORT
 def test_realesrgan_real_inference_modes_and_sharpness():
     src = _make_blurry_jpeg_image((160, 120))
     src_lap = _laplacian_variance(src)
@@ -97,6 +103,7 @@ def test_realesrgan_real_inference_modes_and_sharpness():
     assert _edge_sharpness(img_4x) > _edge_sharpness(bilinear_4x)
 
 
+@_SKIP_NO_ORT
 def test_realesrgan_small_image_and_rgba_transparency():
     # Anh nho hon kich thuoc 1 tile (128x128) + co kenh alpha RGBA
     rgba = Image.new("RGBA", (64, 48), (0, 0, 0, 0))
@@ -168,6 +175,7 @@ def test_ensure_model_downloaded_atomic(tmp_path, monkeypatch):
     assert not list(target.parent.glob("*.tmp"))
 
 
+@_SKIP_NO_ORT
 def test_realesrgan_loads_from_vietnamese_unicode_path(tmp_path, monkeypatch):
     import shutil
 

@@ -43,7 +43,7 @@ EMPTY_EDITORIAL_PREVIEW_HTML: str = (
     '</p>'
     '<div class="wpa-editorial-steps">'
     '<div class="wpa-editorial-step"><strong>1. Nhập sản phẩm &amp; ghi chú</strong><span>Tên sản phẩm, thông số kỹ thuật và các website đích.</span></div>'
-    '<div class="wpa-editorial-step"><strong>2. Chuẩn bị ảnh &amp; SEO</strong><span>Tải ảnh ở tab Ảnh &amp; Chỉnh nhanh, kiểm tra danh mục &amp; điểm SEO.</span></div>'
+    '<div class="wpa-editorial-step"><strong>2. Chuẩn bị ảnh &amp; SEO</strong><span>Tải ảnh sản phẩm ở cột trái, kiểm tra danh mục &amp; điểm SEO.</span></div>'
     '<div class="wpa-editorial-step"><strong>3. Lưu kho hoặc Đăng WP</strong><span>Xem trạng thái Nháp/Công khai ngay trên thanh đáy trước khi đăng.</span></div>'
     '</div>'
     '</div>'
@@ -522,11 +522,11 @@ def on_select_create_gallery_image(
 
 
 def build_tab_create(db_session=None) -> dict:
-    """Build the create & publish tab."""
+    """Build the streamlined single-screen Create, Publish & Schedule tab (zero nested tabs, zero image editor)."""
     site_names = site_service.list_site_names()
     template_choices = [template_service.DEFAULT_CHOICE] + template_service.list_template_names()
 
-    # 1. Thanh tiêu đề tạo bài gọn nhẹ (luôn hiển thị phía trên)
+    # 1. Thanh nhập nhanh gọn phía trên (1 hàng duy nhất -> 1 nút chính Tạo bài viết)
     with gr.Row(equal_height=False, elem_classes=["wpa-filter-bar"]):
         product_input = gr.Textbox(
             label="Tên sản phẩm",
@@ -549,10 +549,10 @@ def build_tab_create(db_session=None) -> dict:
             min_width=140,
         )
         randomize_checkbox = gr.Checkbox(
-            label="Riêng từng site",
+            label="Riêng mỗi site",
             value=True,
             scale=0,
-            min_width=148,
+            min_width=155,
         )
         create_btn = gr.Button(
             "Tạo bài viết",
@@ -562,226 +562,185 @@ def build_tab_create(db_session=None) -> dict:
             elem_classes=["wpa-shortcut-submit"],
         )
 
-    # 2. Ba sub-tab rộng toàn khung (cân bằng, không cuộn dài, không bóp hẹp editor)
-    with gr.Tabs():
-        with gr.TabItem("Nội dung & Xem trước"):
+    # 2. Bố cục 2 cột rõ ràng (không chia tab con lồng nhau): Trái nhập liệu & hẹn đăng · Phải xem trước bài
+    with gr.Row(equal_height=False):
+        with gr.Column(scale=5, min_width=360):
             with gr.Row(equal_height=False):
-                with gr.Column(scale=4, min_width=320):
-                    with gr.Row(equal_height=False):
-                        preview_site_selector = gr.Dropdown(
-                            label="Website xem trước",
-                            choices=site_names,
-                            value=site_names[0] if site_names else None,
-                            interactive=True,
-                            scale=3,
-                            min_width=175,
-                        )
-                        status_box = gr.Textbox(
-                            label="Trạng thái",
-                            placeholder="Sẵn sàng",
-                            lines=1,
-                            max_lines=2,
-                            interactive=False,
-                            scale=2,
-                            min_width=130,
-                            elem_classes=["wpa-live-status"],
-                        )
+                preview_site_selector = gr.Dropdown(
+                    label="Website xem trước",
+                    choices=site_names,
+                    value=site_names[0] if site_names else None,
+                    interactive=True,
+                    scale=3,
+                    min_width=175,
+                )
+                status_box = gr.Textbox(
+                    label="Trạng thái",
+                    placeholder="Sẵn sàng",
+                    lines=1,
+                    max_lines=2,
+                    interactive=False,
+                    scale=2,
+                    min_width=130,
+                    elem_classes=["wpa-live-status"],
+                )
 
-                    title_output = gr.Textbox(label="Tiêu đề", lines=1, interactive=True)
-                    short_desc_editor = gr.Code(language="html", visible=False, interactive=True)
-                    seo_panel = gr.HTML(value=EMPTY_SEO_PANEL, label="Điểm SEO")
+            title_output = gr.Textbox(label="Tiêu đề bài viết", lines=1, interactive=True)
+            short_desc_editor = gr.Code(language="html", visible=False, interactive=True)
+            seo_panel = gr.HTML(value=EMPTY_SEO_PANEL, label="Điểm SEO")
 
-                    with gr.Accordion("Ghi chú AI (URL tham khảo & thông số)", open=False):
-                        extra_urls_input = gr.Textbox(
-                            label="URL tham khảo", placeholder="Mỗi URL một dòng (nhập trước khi bấm Tạo bài viết)", lines=2,
-                        )
-                        user_notes_input = gr.Textbox(
-                            label="Ghi chú / thông số",
-                            placeholder="VD: lõi đồng 100%, bảo hành 24 tháng",
-                            lines=3,
-                        )
-                        short_desc_note = gr.Textbox(
-                            label="Ghi chú mô tả ngắn",
-                            placeholder="Để trống = lấy bảng thông số",
-                            lines=1,
-                        )
-
-                    with gr.Accordion("Danh mục & tag", open=True):
-                        category_dropdown = gr.Dropdown(
-                            label="Danh mục", choices=[], value=[], multiselect=True, interactive=True,
-                        )
-                        tags_input = gr.Textbox(
-                            label="Tag", placeholder="quạt công nghiệp, quạt hút xưởng", lines=1,
-                        )
-                        with gr.Row(equal_height=False, elem_classes=["wpa-toolbar-row"]):
-                            btn_ai_taxonomy = gr.Button(
-                                "AI gợi ý",
-                                variant="secondary",
-                                size="sm",
-                                scale=0,
-                                icon=icon_path("sparkles"),
-                            )
-                            btn_sync_categories = gr.Button(
-                                "Làm mới danh mục",
-                                variant="secondary",
-                                size="sm",
-                                scale=0,
-                                icon=icon_path("refresh"),
-                            )
-                        taxonomy_status = gr.Markdown(value="", elem_classes=["wpa-live-status"])
-
-                with gr.Column(scale=8, min_width=460):
-                    with gr.Row(equal_height=False, elem_classes=["wpa-toolbar-row"]):
-                        toggle_edit_btn = gr.Button(
-                            "Xem / sửa HTML",
-                            variant="secondary",
-                            size="sm",
-                            scale=0,
-                            icon=icon_path("code"),
-                        )
-                        save_html_btn = gr.Button(
-                            "Lưu HTML",
-                            variant="primary",
-                            size="sm",
-                            scale=0,
-                            visible=False,
-                            icon=icon_path("save"),
-                        )
-                    edit_mode_state = gr.State(False)
-
-                    preview_output = gr.HTML(
-                        label="Nội dung bài",
-                        value=EMPTY_EDITORIAL_PREVIEW_HTML,
-                        visible=True,
-                        max_height=560,
-                    )
-                    html_editor = gr.Code(label="Mã HTML", language="html", visible=False, interactive=True)
-
-        with gr.TabItem("Ảnh & Chỉnh nhanh"):
+            # Ảnh sản phẩm đơn giản (chỉ tải ảnh & xem danh sách gọn, không có trình sửa ảnh)
+            image_input = gr.File(
+                label="Ảnh sản phẩm",
+                file_count="multiple",
+                file_types=["image"],
+                height=84,
+                elem_classes=["wpa-upload-paired"],
+            )
+            create_vlist_html = gr.HTML(value=render_vertical_image_list([], selected_index=-1, target_elem_id=""))
             with gr.Row(equal_height=False):
-                with gr.Column(scale=4, min_width=300):
-                    image_input = gr.File(
-                        label="Tải ảnh sản phẩm",
-                        file_count="multiple",
-                        file_types=["image"],
-                        height=86,
-                        elem_classes=["wpa-upload-paired"],
-                    )
-                    create_vlist_html = gr.HTML(value=render_create_vlist([]))
-                    create_vlist_click = gr.Textbox(
-                        elem_id=CREATE_VLIST_ELEM_ID,
-                        elem_classes=["wpa-vlist-bridge"],
-                        visible=True,
-                        interactive=True,
-                        container=False,
-                        show_label=False,
-                    )
-                    create_images_gallery = gr.Gallery(
-                        columns=4,
-                        rows=1,
-                        height=110,
-                        object_fit="contain",
-                        show_label=False,
-                        allow_preview=False,
-                        interactive=False,
-                        visible=False,
-                    )
+                img_optimize_chk = gr.Checkbox(label="Nén WebP khi đăng", value=True, scale=0, min_width=155)
+                img_watermark_chk = gr.Checkbox(label="Đóng watermark", value=True, scale=0, min_width=140)
+                img_remove_bg_chk = gr.Checkbox(label="Tách nền", value=False, visible=False)
 
-                    with gr.Accordion("Xử lý khi đăng", open=False):
-                        with gr.Row():
-                            img_optimize_chk = gr.Checkbox(label="Nén WebP", value=True)
-                            img_watermark_chk = gr.Checkbox(label="Watermark", value=True)
-                            img_remove_bg_chk = gr.Checkbox(label="Tách nền", value=False)
-                        with gr.Row(equal_height=False, elem_classes=["wpa-toolbar-row"]):
-                            btn_preview_images = gr.Button(
-                                "Xem thử ảnh",
-                                variant="secondary",
-                                size="sm",
-                                scale=0,
-                                icon=icon_path("eye"),
-                            )
-                        processed_images_gallery = gr.Gallery(
-                            label="Ảnh sau xử lý", columns=4, rows=1, height=130, interactive=False,
-                        )
-                        img_process_summary = gr.Markdown("")
+            with gr.Accordion("Ghi chú AI & URL tham khảo", open=False):
+                extra_urls_input = gr.Textbox(
+                    label="URL tham khảo",
+                    placeholder="Mỗi URL một dòng (nhập trước khi bấm Tạo bài viết)",
+                    lines=2,
+                )
+                user_notes_input = gr.Textbox(
+                    label="Ghi chú / thông số",
+                    placeholder="VD: lõi đồng 100%, bảo hành 24 tháng",
+                    lines=3,
+                )
+                short_desc_note = gr.Textbox(
+                    label="Ghi chú mô tả ngắn",
+                    placeholder="Để trống = lấy bảng thông số",
+                    lines=1,
+                )
 
-                with gr.Column(scale=8, min_width=520):
-                    gr.HTML(section_header("Chỉnh ảnh nhanh", icon="sparkles"))
-                    mini_editor = build_mini_editor(
-                        mode="create",
-                        layout="horizontal",
-                        show_picker=True,
-                        hide_picker=True,
-                        slider_height=340,
+            with gr.Accordion("Danh mục & tag", open=True):
+                category_dropdown = gr.Dropdown(
+                    label="Danh mục", choices=[], value=[], multiselect=True, interactive=True,
+                )
+                tags_input = gr.Textbox(
+                    label="Tag", placeholder="quạt công nghiệp, quạt hút xưởng", lines=1,
+                )
+                with gr.Row(equal_height=False, elem_classes=["wpa-toolbar-row"]):
+                    btn_ai_taxonomy = gr.Button(
+                        "AI gợi ý",
+                        variant="secondary",
+                        size="sm",
+                        scale=0,
+                        icon=icon_path("sparkles"),
                     )
+                    btn_sync_categories = gr.Button(
+                        "Làm mới danh mục",
+                        variant="secondary",
+                        size="sm",
+                        scale=0,
+                        icon=icon_path("refresh"),
+                    )
+                taxonomy_status = gr.Markdown(value="", elem_classes=["wpa-live-status"])
 
-        with gr.TabItem("Đăng & Hẹn giờ"):
-            with gr.Row(equal_height=False):
-                with gr.Column(scale=5, min_width=320):
-                    gr.HTML(section_header("Giá & Trạng thái đăng", icon="send"))
-                    with gr.Row(equal_height=False):
-                        regular_price_input = gr.Textbox(label="Giá gốc", placeholder="5500000", lines=1)
-                        sale_price_input = gr.Textbox(label="Giá khuyến mại", placeholder="Để trống nếu không giảm", lines=1)
+            with gr.Accordion("Giá, trạng thái & hẹn đăng", open=True):
+                with gr.Row(equal_height=False):
+                    regular_price_input = gr.Textbox(label="Giá gốc", placeholder="5500000", lines=1)
+                    sale_price_input = gr.Textbox(label="Giá khuyến mại", placeholder="Để trống nếu không giảm", lines=1)
 
+                with gr.Row(equal_height=False):
                     post_type_selector = gr.Radio(
-                        choices=["Sản phẩm WooCommerce", "Bài viết Blog"], value="Sản phẩm WooCommerce", visible=False,
+                        label="Loại bài",
+                        choices=["Sản phẩm WooCommerce", "Bài viết Blog"],
+                        value="Sản phẩm WooCommerce",
                     )
                     post_status_selector = gr.Radio(
-                        label="Trạng thái đăng",
+                        label="Trạng thái",
                         choices=[("Nháp WP", "draft"), ("Công khai", "publish")],
                         value="draft",
                     )
 
-                with gr.Column(scale=7, min_width=400):
-                    gr.HTML(section_header("Hẹn giờ đăng", icon="calendar"))
-                    schedule_mode = gr.Radio(
-                        label="Chế độ", choices=["Cùng một giờ", "Mỗi website một giờ"], value="Cùng một giờ",
-                    )
-                    with gr.Row(equal_height=False, elem_classes=["wpa-toolbar-row"]):
-                        btn_quick_30m = gr.Button("+30 phút", variant="secondary", size="sm", scale=0)
-                        btn_quick_1h = gr.Button("+1 giờ", variant="secondary", size="sm", scale=0)
-                        btn_quick_2h = gr.Button("+2 giờ", variant="secondary", size="sm", scale=0)
-                        btn_quick_tomorrow_8am = gr.Button("Mai 08:00", variant="secondary", size="sm", scale=0)
-                        btn_quick_tomorrow_14pm = gr.Button("Mai 14:00", variant="secondary", size="sm", scale=0)
-                        btn_quick_tomorrow_20pm = gr.Button("Mai 20:00", variant="secondary", size="sm", scale=0)
-                    default_init_time = now_vn() + timedelta(hours=1)
-                    schedule_datetime_picker = gr.DateTime(
-                        label=f"Ngày giờ đăng ({TZ_LABEL})",
-                        type="datetime",
-                        timezone=TZ_NAME,
-                        value=default_init_time,
-                        include_time=True,
-                    )
-                    site_names_state = gr.State(site_names)
-                    with gr.Group(visible=False) as site_times_box:
-                        site_time_pickers = [
-                            gr.DateTime(
-                                label=f"{site_names[i]} ({TZ_LABEL})" if i < len(site_names) else "",
-                                type="datetime", timezone=TZ_NAME,
-                                value=default_init_time, include_time=True, visible=i < len(site_names),
-                            )
-                            for i in range(max(MAX_SITE_PICKERS, len(site_names)))
-                        ]
-                    schedule_time_preview = gr.Markdown(value=format_time_preview(default_init_time))
-                    with gr.Row(equal_height=False, elem_classes=["wpa-toolbar-row"]):
-                        schedule_btn = gr.Button(
-                            "Đặt lịch",
-                            variant="primary",
-                            size="sm",
-                            scale=0,
-                            icon=icon_path("calendar"),
+                gr.HTML(section_header("Hẹn giờ đăng", icon="calendar"))
+                schedule_mode = gr.Radio(
+                    label="Chế độ hẹn giờ",
+                    choices=["Cùng một giờ", "Mỗi website một giờ"],
+                    value="Cùng một giờ",
+                )
+                with gr.Row(equal_height=False, elem_classes=["wpa-toolbar-row"]):
+                    btn_quick_30m = gr.Button("+30 phút", variant="secondary", size="sm", scale=0)
+                    btn_quick_1h = gr.Button("+1 giờ", variant="secondary", size="sm", scale=0)
+                    btn_quick_2h = gr.Button("+2 giờ", variant="secondary", size="sm", scale=0)
+                    btn_quick_tomorrow_8am = gr.Button("Mai 08:00", variant="secondary", size="sm", scale=0)
+                    btn_quick_tomorrow_14pm = gr.Button("Mai 14:00", variant="secondary", size="sm", scale=0)
+                    btn_quick_tomorrow_20pm = gr.Button("Mai 20:00", variant="secondary", size="sm", scale=0)
+                default_init_time = now_vn() + timedelta(hours=1)
+                schedule_datetime_picker = gr.DateTime(
+                    label=f"Ngày giờ đăng ({TZ_LABEL})",
+                    type="datetime",
+                    timezone=TZ_NAME,
+                    value=default_init_time,
+                    include_time=True,
+                )
+                site_names_state = gr.State(site_names)
+                with gr.Group(visible=False) as site_times_box:
+                    site_time_pickers = [
+                        gr.DateTime(
+                            label=f"{site_names[i]} ({TZ_LABEL})" if i < len(site_names) else "",
+                            type="datetime",
+                            timezone=TZ_NAME,
+                            value=default_init_time,
+                            include_time=True,
+                            visible=i < len(site_names),
                         )
-                    schedule_result = gr.Markdown("", elem_classes=["wpa-live-status"])
+                        for i in range(max(MAX_SITE_PICKERS, len(site_names)))
+                    ]
+                schedule_time_preview = gr.Markdown(value=format_time_preview(default_init_time))
+                with gr.Row(equal_height=False, elem_classes=["wpa-toolbar-row"]):
+                    schedule_btn = gr.Button(
+                        "Đặt lịch đăng",
+                        variant="primary",
+                        size="sm",
+                        scale=0,
+                        icon=icon_path("calendar"),
+                    )
+                schedule_result = gr.Markdown("", elem_classes=["wpa-live-status"])
 
-    # 3. Vùng phản hồi luôn hiển thị trên mọi sub-tab (kết quả kiểm tra trùng / đăng bài / lưu kho)
-    with gr.Column(elem_classes=["wpa-create-feedback"]):
-        dup_result = gr.Markdown("")
-        publish_result = gr.Markdown("")
+        with gr.Column(scale=7, min_width=460):
+            with gr.Row(equal_height=False, elem_classes=["wpa-toolbar-row"]):
+                toggle_edit_btn = gr.Button(
+                    "Xem / sửa HTML",
+                    variant="secondary",
+                    size="sm",
+                    scale=0,
+                    icon=icon_path("code"),
+                )
+                save_html_btn = gr.Button(
+                    "Lưu HTML",
+                    variant="primary",
+                    size="sm",
+                    scale=0,
+                    visible=False,
+                    icon=icon_path("save"),
+                )
+            edit_mode_state = gr.State(False)
 
-    # 4. Thanh hành động dính đáy kèm tóm tắt chế độ đăng hiện tại
+            preview_output = gr.HTML(
+                label="Nội dung bài",
+                value=EMPTY_EDITORIAL_PREVIEW_HTML,
+                visible=True,
+                max_height=700,
+            )
+            html_editor = gr.Code(label="Mã HTML", language="html", visible=False, interactive=True)
+
+            with gr.Column(elem_classes=["wpa-create-feedback"]):
+                dup_result = gr.Markdown("")
+                publish_result = gr.Markdown("")
+
+    # 3. Thanh hành động dính đáy gọn gàng (1 hành động chính + 2 hành động phụ)
     with gr.Row(equal_height=False, elem_classes=["wpa-sticky-bar"]):
-        save_draft_btn = gr.Button("Lưu vào kho", variant="secondary", icon=icon_path("save"), scale=0)
         publish_btn = gr.Button("Đăng lên website", variant="primary", icon=icon_path("send"), scale=0)
+        save_draft_btn = gr.Button("Lưu vào kho", variant="secondary", icon=icon_path("save"), scale=0)
         check_dup_btn = gr.Button("Kiểm tra trùng", variant="secondary", icon=icon_path("search"), scale=0)
         publish_mode_pill = gr.HTML(
             value=format_publish_mode_pill("draft", site_names, ""),
@@ -808,6 +767,7 @@ def build_tab_create(db_session=None) -> dict:
         (btn_quick_tomorrow_20pm, "tomorrow_20pm"),
     ):
         btn.click(fn=_quick(preset), outputs=quick_outputs)
+
     schedule_mode.change(
         fn=lambda m: (gr.update(visible=(m == "Cùng một giờ")), gr.update(visible=(m != "Cùng một giờ"))),
         inputs=[schedule_mode],
@@ -822,63 +782,16 @@ def build_tab_create(db_session=None) -> dict:
         outputs=[schedule_time_preview],
     )
 
-    btn_preview_images.click(
-        fn=handle_preview_processed_images,
-        inputs=[
-            image_input,
-            preview_site_selector,
-            img_optimize_chk,
-            img_watermark_chk,
-            img_remove_bg_chk,
-        ],
-        outputs=[
-            processed_images_gallery,
-            img_process_summary,
-        ],
-    )
-
-    ev_img, ev_save_one, ev_save_all = wire_create_mini_editor(mini_editor, image_input)
-    for ev in (ev_img, ev_save_one, ev_save_all):
-        ev.then(
-            fn=sync_create_vlist_from_picker,
-            inputs=[mini_editor["picker"], mini_editor["paths_state"]],
-            outputs=[create_vlist_html],
-        )
-
-    mini_editor["picker"].input(
-        fn=sync_create_vlist_from_picker,
-        inputs=[mini_editor["picker"], mini_editor["paths_state"]],
+    image_input.change(
+        fn=lambda files: render_vertical_image_list(extract_file_paths(files), selected_index=-1, target_elem_id=""),
+        inputs=[image_input],
         outputs=[create_vlist_html],
-    )
-
-    create_vlist_click.change(
-        fn=on_click_create_vlist,
-        inputs=[create_vlist_click, mini_editor["paths_state"], image_input],
-        outputs=[
-            mini_editor["paths_state"],
-            mini_editor["picker"],
-            mini_editor["active_original_state"],
-            mini_editor["active_edited_state"],
-            mini_editor["transform_state"],
-            mini_editor["slider"],
-            mini_editor["crop_editor"],
-            mini_editor["meta_html"],
-            mini_editor["status_html"],
-            create_vlist_html,
-        ],
-    ).then(
-        fn=lambda orig: orig,
-        inputs=[mini_editor["active_original_state"]],
-        outputs=[mini_editor["source_original_state"]],
     )
 
     return {
         "product_input": product_input,
         "image_input": image_input,
-        "create_images_gallery": create_images_gallery,
         "create_vlist_html": create_vlist_html,
-        "create_vlist_click": create_vlist_click,
-        "mini_editor": mini_editor,
         "extra_urls_input": extra_urls_input,
         "user_notes_input": user_notes_input,
         "short_desc_note": short_desc_note,
@@ -921,7 +834,4 @@ def build_tab_create(db_session=None) -> dict:
         "img_optimize_chk": img_optimize_chk,
         "img_watermark_chk": img_watermark_chk,
         "img_remove_bg_chk": img_remove_bg_chk,
-        "btn_preview_images": btn_preview_images,
-        "processed_images_gallery": processed_images_gallery,
-        "img_process_summary": img_process_summary,
     }

@@ -16,15 +16,12 @@ from ui.taxonomy_panel import (
     refresh_taxonomy_controls, on_categories_input, on_tags_input,
     on_sync_categories, on_ai_suggest, autofill_taxonomy,
 )
-from ui.tab_bulk import build_tab_bulk
-from ui.tab_image_studio import build_tab_image_studio, refresh_studio_sites
-from ui.tab_scheduler import build_tab_scheduler
+from ui.tab_scheduler import build_tab_scheduler, fetch_scheduler_data
 from ui.taxonomy_records import history_load as history_load_taxonomy
 from ui.tab_templates import (
     NEW_TEMPLATE_CHOICE, build_tab_templates, handle_save_template, handle_delete_template
 )
 from ui.sync_panel import check_duplicates_for_articles
-from ui.tab_dashboard import build_tab_dashboard
 from ui.tab_remote import build_tab_remote, refresh_sites as refresh_remote_sites
 from ui.tab_sites import (
     build_tab_sites, handle_save_site, handle_delete_site, handle_test_connection_ui, on_select_site_for_edit, handle_clear_watermark
@@ -44,17 +41,14 @@ def _read_version() -> str:
 
 
 def _mirror_site_update(create_cb):
-    """
-    Ô chọn website ở tab Hàng loạt đi theo tab Tạo bài. gr.update() rỗng (lỗi nhập liệu, chưa chọn site)
-    cũng là dict -> chỉ chép các khóa thực sự có, không thì danh sách bị xóa sạch.
-    """
+    """Tiện ích sao chép choices/value an toàn từ gr.update() (giữ tương thích ngược)."""
     if not isinstance(create_cb, dict):
         return gr.update()
     return gr.update(**{k: create_cb[k] for k in ("choices", "value") if k in create_cb})
 
 
 def create_app() -> gr.Blocks:
-    """Build and return the complete Gradio Blocks app."""
+    """Build and return the streamlined Gradio Blocks app (5 flat focused tabs)."""
     with gr.Blocks(title="WordPress Agent", fill_width=True) as demo:
         # State lưu trữ danh sách bài viết theo từng site: {site_name: {title, raw_html, preview_html}}
         articles_state = gr.State({})
@@ -67,51 +61,28 @@ def create_app() -> gr.Blocks:
                 build_app_control()
 
         with gr.Tabs(elem_classes=["wpa-main-tabs"]) as main_tabs:
-            with gr.TabItem("Tổng quan", id="tab-dashboard"):
-                dashboard_comps = build_tab_dashboard()
-
-            with gr.TabItem("Bài viết", id="tab-posts") as tab_history_item:
-                with gr.Tabs():
-                    with gr.TabItem("Danh sách & Sửa"):
-                        history_comps = build_tab_history()
-                    with gr.TabItem("Lịch đăng"):
-                        scheduler_comps = build_tab_scheduler()
-                    with gr.TabItem("Duyệt trực tiếp WP") as tab_remote_item:
-                        remote_comps = build_tab_remote()
-
             with gr.TabItem("Tạo bài", id="tab-create"):
-                with gr.Tabs():
-                    with gr.TabItem("Đơn lẻ"):
-                        create_comps = build_tab_create()
-                    with gr.TabItem("Hàng loạt (CSV)"):
-                        bulk_comps = build_tab_bulk()
+                create_comps = build_tab_create()
 
-            with gr.TabItem("Studio ảnh", id="tab-studio") as tab_studio_item:
-                studio_comps = build_tab_image_studio()
+            with gr.TabItem("Kho bài", id="tab-posts") as tab_history_item:
+                history_comps = build_tab_history()
+
+            with gr.TabItem("Quản lý bài WP", id="tab-remote") as tab_remote_item:
+                remote_comps = build_tab_remote()
+
+            with gr.TabItem("Hẹn đăng", id="tab-schedule") as tab_scheduler_item:
+                scheduler_comps = build_tab_scheduler()
 
             with gr.TabItem("Cài đặt", id="tab-settings"):
                 with gr.Tabs():
                     with gr.TabItem("Website"):
                         sites_comps = build_tab_sites()
-                    with gr.TabItem("Template"):
+                    with gr.TabItem("Mẫu prompt"):
                         templates_comps = build_tab_templates()
 
-        # Quick navigation from Dashboard -> Tạo bài / Bài viết (lọc Lỗi)
-        dashboard_comps['go_create_btn'].click(
-            fn=lambda: gr.Tabs(selected="tab-create"),
-            inputs=[],
-            outputs=[main_tabs],
-        )
-        dashboard_comps['go_failed_btn'].click(
-            fn=lambda: (gr.Tabs(selected="tab-posts"), "Lỗi"),
-            inputs=[],
-            outputs=[main_tabs, history_comps['status_filter']],
-        )
-
         # =====================================================================
-        # EVENT WIRING (Tab 1: Tạo & Đăng Bài)
+        # EVENT WIRING (Tab 1: Tạo bài)
         # =====================================================================
-        # Chấm điểm SEO: làm mới panel mỗi khi bài viết / ảnh / loại nội dung thay đổi
         seo_inputs = [
             articles_state,
             current_preview_site_state,
@@ -122,7 +93,6 @@ def create_app() -> gr.Blocks:
         def _refresh_seo_after(event):
             return event.then(fn=refresh_seo_panel, inputs=seo_inputs, outputs=[create_comps['seo_panel']])
 
-        # Danh mục & Tag: làm mới ô chọn theo bài/site đang xem
         tax_inputs = [articles_state, current_preview_site_state, create_comps['post_type_selector']]
         tax_outputs = [create_comps['category_dropdown'], create_comps['tags_input'], create_comps['taxonomy_status']]
 
@@ -186,13 +156,11 @@ def create_app() -> gr.Blocks:
             outputs=[articles_state],
         ))
 
-        # Đổi ảnh hoặc loại nội dung cũng ảnh hưởng điểm (số ảnh, dải độ dài tiêu đề)
         create_comps['image_input'].change(fn=refresh_seo_panel, inputs=seo_inputs, outputs=[create_comps['seo_panel']])
         _refresh_taxonomy_after(
             create_comps['post_type_selector'].change(fn=refresh_seo_panel, inputs=seo_inputs, outputs=[create_comps['seo_panel']])
         )
 
-        # Chọn danh mục / tag thủ công (.input chỉ chạy khi NGƯỜI DÙNG sửa, không chạy khi code cập nhật giá trị)
         create_comps['category_dropdown'].input(
             fn=on_categories_input,
             inputs=[create_comps['category_dropdown'], current_preview_site_state, articles_state, create_comps['post_type_selector']],
@@ -355,11 +323,14 @@ def create_app() -> gr.Blocks:
                 *create_comps['site_time_pickers'],
             ],
             outputs=[create_comps['schedule_result']],
+        ).then(
+            fn=fetch_scheduler_data,
+            inputs=[],
+            outputs=[scheduler_comps['jobs_table']],
         )
 
         # =====================================================================
-        # EVENT WIRING (Tab 4: Kho Bài Viết & Lịch Sử)
-        # Tự động đồng bộ và nạp dữ liệu mới nhất khi người dùng chuyển sang Tab 4
+        # EVENT WIRING (Tab 2/3/4: Tự làm mới dữ liệu khi chuyển tab)
         # =====================================================================
         def _on_switch_to_history_tab(site_f, status_f, current_choice):
             df, choices = fetch_history_view(site_f, status_f)
@@ -381,29 +352,22 @@ def create_app() -> gr.Blocks:
         )
 
         tab_remote_item.select(fn=refresh_remote_sites, inputs=[remote_comps['site']], outputs=[remote_comps['site']])
-        tab_studio_item.select(
-            fn=refresh_studio_sites,
-            inputs=[studio_comps['wp_site'], studio_comps['watermark_site']],
-            outputs=[studio_comps['wp_site'], studio_comps['watermark_site']],
-        )
+        tab_scheduler_item.select(fn=fetch_scheduler_data, inputs=[], outputs=[scheduler_comps['jobs_table']])
 
         # =====================================================================
-        # EVENT WIRING (Tab 5: Quản lý Template)
+        # EVENT WIRING (Tab 5: Cài đặt — Mẫu prompt & Website)
         # =====================================================================
         def _on_save_template_sync(name, category, content, is_default, current_sel):
             msg, updated_dd, val, create_choices = handle_save_template(name, category, content, is_default, current_sel)
-            # Đồng bộ dropdown cho cả tab tạo bài và tab tạo hàng loạt
-            return msg, updated_dd, val, create_choices, create_choices
+            return msg, updated_dd, val, create_choices
 
         def _on_delete_template_sync(current_sel):
             msg, updated_dd, val, create_choices = handle_delete_template(current_sel)
-            # Xóa sạch ô Tên template thay vì điền sẵn chuỗi "Tạo mới"
             clean_name = "" if val == NEW_TEMPLATE_CHOICE else val
             return (
                 msg,
                 updated_dd,
                 clean_name,
-                create_choices,
                 create_choices,
                 gr.update(visible=True),
                 gr.update(visible=False),
@@ -423,7 +387,6 @@ def create_app() -> gr.Blocks:
                 templates_comps['template_selector'],
                 templates_comps['input_name'],
                 create_comps['template_selector'],
-                bulk_comps['template_selector'],
             ],
         )
 
@@ -435,15 +398,11 @@ def create_app() -> gr.Blocks:
                 templates_comps['template_selector'],
                 templates_comps['input_name'],
                 create_comps['template_selector'],
-                bulk_comps['template_selector'],
                 templates_comps['btn_delete'],
                 templates_comps['confirm_delete_row'],
             ],
         )
 
-        # =====================================================================
-        # EVENT WIRING (Tab 6: Quản Lý Website)
-        # =====================================================================
         def _on_select_site_ui(selected_choice):
             out = on_select_site_for_edit(selected_choice)
             wm_preview = out[8]
@@ -476,7 +435,6 @@ def create_app() -> gr.Blocks:
             ],
         )
 
-        # Thêm/xóa/đổi tên website -> ô chọn giờ riêng từng website ở tab Tạo bài đi theo
         _pickers = create_comps['site_time_pickers']
         _refresh_pickers = dict(
             fn=lambda: refresh_site_pickers(len(_pickers)),
@@ -488,7 +446,7 @@ def create_app() -> gr.Blocks:
                 name, url, key, secret, user, pwd, wm_file, wm_pos, wm_opacity, current_sel
             )
             wm_upd = gr.update(value=wm_preview, visible=bool(wm_preview)) if not isinstance(wm_preview, dict) else wm_preview
-            return status_msg, table_md, edit_dd, create_cb, _mirror_site_update(create_cb), wm_upd, wm_input
+            return status_msg, table_md, edit_dd, create_cb, wm_upd, wm_input
 
         def _sync_sites_on_delete(current_sel):
             status_msg, table_md, edit_dd, create_cb, wm_preview = handle_delete_site(current_sel)
@@ -497,7 +455,6 @@ def create_app() -> gr.Blocks:
                 table_md,
                 edit_dd,
                 create_cb,
-                _mirror_site_update(create_cb),
                 gr.update(value=wm_preview, visible=bool(wm_preview)),
                 gr.update(visible=True),
                 gr.update(visible=False),
@@ -506,12 +463,6 @@ def create_app() -> gr.Blocks:
         def _on_clear_watermark_ui(current_sel):
             status_msg, wm_preview, table_md = handle_clear_watermark(current_sel)
             return status_msg, gr.update(value=wm_preview, visible=bool(wm_preview)), table_md
-
-        _refresh_studio = dict(
-            fn=refresh_studio_sites,
-            inputs=[studio_comps['wp_site'], studio_comps['watermark_site']],
-            outputs=[studio_comps['wp_site'], studio_comps['watermark_site']],
-        )
 
         sites_comps['btn_save_site'].click(
             fn=_sync_sites_on_save,
@@ -532,11 +483,10 @@ def create_app() -> gr.Blocks:
                 sites_comps['sites_table_view'],
                 sites_comps['site_select_edit'],
                 create_comps['sites_selector'],
-                bulk_comps['sites_selector'],
                 sites_comps['current_watermark_preview'],
                 sites_comps['input_watermark_file'],
             ],
-        ).then(**_refresh_pickers).then(**_refresh_studio)
+        ).then(**_refresh_pickers)
 
         sites_comps['btn_confirm_delete_site'].click(
             fn=_sync_sites_on_delete,
@@ -546,12 +496,11 @@ def create_app() -> gr.Blocks:
                 sites_comps['sites_table_view'],
                 sites_comps['site_select_edit'],
                 create_comps['sites_selector'],
-                bulk_comps['sites_selector'],
                 sites_comps['current_watermark_preview'],
                 sites_comps['btn_delete_site'],
                 sites_comps['confirm_delete_site_row'],
             ],
-        ).then(**_refresh_pickers).then(**_refresh_studio)
+        ).then(**_refresh_pickers)
 
         sites_comps['btn_clear_watermark'].click(
             fn=_on_clear_watermark_ui,

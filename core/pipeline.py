@@ -25,9 +25,11 @@ def generate_articles(
     randomize_enabled: bool,
     template_content: str | None = None,
     progress_callback: Callable[[float, str], None] | None = None,
+    reference_contents: list[dict] | None = None,
 ) -> dict[str, dict]:
     """
     Run full pipeline: search → scrape → AI write.
+    Nếu truyền sẵn `reference_contents` (từ crawler Web A), bỏ qua bước tìm kiếm web ngoài để AI tập trung viết lại đúng dữ liệu nguồn.
     Returns {site_name: {'title': str, 'raw_html': str}}
     """
     # Validate inputs
@@ -44,14 +46,18 @@ def generate_articles(
     
     articles = {}
     
-    # Step 1: Search
-    _progress(0.1, 'Đang tìm kiếm tài liệu tham khảo...')
-    search_results = searcher.search_articles(product_name, extra_urls)
-    
-    # Step 2: Scrape
-    _progress(0.25, 'Đang trích xuất nội dung kỹ thuật...')
-    urls_to_scrape = [a['url'] for a in search_results]
-    ref_contents = scraper.scrape_multiple(urls_to_scrape)
+    if reference_contents is not None:
+        ref_contents = reference_contents
+        _progress(0.25, 'Đã nhận nội dung sản phẩm từ Web A...')
+    else:
+        # Step 1: Search
+        _progress(0.1, 'Đang tìm kiếm tài liệu tham khảo...')
+        search_results = searcher.search_articles(product_name, extra_urls)
+        
+        # Step 2: Scrape
+        _progress(0.25, 'Đang trích xuất nội dung kỹ thuật...')
+        urls_to_scrape = [a['url'] for a in search_results]
+        ref_contents = scraper.scrape_multiple(urls_to_scrape)
     
     image_count = len(image_files) if image_files else 0
     total_sites = len(selected_sites)

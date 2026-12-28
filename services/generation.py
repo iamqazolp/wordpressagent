@@ -39,6 +39,8 @@ def generate_for_sites(
     template_name: str | None = None,
     progress: Progress | None = None,
     short_desc_note: str = "",
+    reference_contents: list[dict] | None = None,
+    template_content_override: str | None = None,
 ) -> dict[str, dict]:
     """
     Tạo bài cho các website được chọn. Raise ServiceError khi thiếu dữ liệu hoặc không tạo được bài nào;
@@ -51,6 +53,14 @@ def generate_for_sites(
 
     all_configs = site_service.get_site_configs()
     selected = {name: all_configs[name] for name in site_names if name in all_configs}
+    if not selected:
+        raise ServiceError("Không tìm thấy cấu hình cho website đã chọn.")
+
+    resolved_template = (
+        template_content_override
+        if template_content_override is not None
+        else template_service.get_template_content(template_name)
+    )
 
     articles = pipeline.generate_articles(
         product_name=product_name,
@@ -59,8 +69,9 @@ def generate_for_sites(
         user_notes=user_notes,
         selected_sites=selected,
         randomize_enabled=randomize,
-        template_content=template_service.get_template_content(template_name),
+        template_content=resolved_template,
         progress_callback=progress,
+        reference_contents=reference_contents,
     )
     if not articles:
         raise ServiceError("Không tạo được bài viết nào.")

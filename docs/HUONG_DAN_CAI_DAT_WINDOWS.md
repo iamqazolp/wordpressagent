@@ -177,7 +177,7 @@ Mở ứng dụng là vào thẳng màn hình **`Tạo bài`** — mọi thao t�
 ![Tab Hẹn đăng](screenshots/v18_04_hen_dang.png)
 
 1. Xem danh sách toàn bộ lịch đang chờ, đã đăng hoặc lỗi (bấm **`Làm mới`** để cập nhật).
-2. Bấm vào 1 dòng trong bảng (hoặc nhập **ID lịch đăng**):
+2. Bấm vào 1 dòng trong bảng, khung **Lịch đang chọn** sẽ hiện tên sản phẩm, website và giờ đăng:
    - Với lịch đang chờ, bạn có thể sửa lại **Danh mục & tag** ngay ở khung bên phải.
    - Bấm **`Hủy lịch`** để dừng lịch (chuyển bài đã đặt sẵn trên WordPress về bản nháp để không tự đăng).
    - Bấm **`Xóa lịch`** để xoá dòng lịch khỏi danh sách.

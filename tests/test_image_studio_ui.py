@@ -766,7 +766,7 @@ def test_tab_remote_detail_update_trash_and_image_replace(tmp_path):
         assert opened[1] == detail
         assert opened[4] == "Quạt đứng A"
         assert opened[6]["visible"] is True  # price_row visible for product
-        assert opened[7] == "2500000"
+        assert opened[7] == "2.500.000"
         assert opened[9] == "Quạt công nghiệp"
         assert opened[10] == "quạt đứng, lõi đồng"
         assert opened[20] == local_feat  # auto-downloaded first image
@@ -845,9 +845,9 @@ def test_main_ui_five_top_level_tabs_and_subtabs(mem_db):
         for ch in main_tabs_node["children"]
         if comps_by_id[ch["id"]]["type"] == "tabitem"
     ]
-    assert top_tab_labels == ["Tạo bài", "Kho bài", "Quản lý bài WP", "Hẹn đăng", "Cài đặt"]
+    assert top_tab_labels == ["Tạo bài", "Crawl & Xào bài", "Kho bài", "Quản lý bài WP", "Hẹn đăng", "Cài đặt"]
 
-    # Streamlined flat tabs: Tạo bài / Kho bài / Quản lý bài WP / Hẹn đăng have ZERO nested sub-tabs; only Cài đặt has 2 sub-tabs
+    # Streamlined flat tabs: Tạo bài / Crawl & Xào bài / Kho bài / Quản lý bài WP / Hẹn đăng have ZERO nested sub-tabs; only Cài đặt has 2 sub-tabs
     subtab_map = {}
     for ch in main_tabs_node["children"]:
         parent_label = comps_by_id[ch["id"]]["props"]["label"]
@@ -862,6 +862,7 @@ def test_main_ui_five_top_level_tabs_and_subtabs(mem_db):
                 if comps_by_id[st["id"]]["type"] == "tabitem"
             ]
     assert "Tạo bài" not in subtab_map
+    assert "Crawl & Xào bài" not in subtab_map
     assert "Kho bài" not in subtab_map
     assert "Quản lý bài WP" not in subtab_map
     assert "Hẹn đăng" not in subtab_map
@@ -975,3 +976,12 @@ def test_tab_image_studio_sticky_action_bar():
     sticky_child_ids = {ch["id"] for ch in sticky_node["children"]}
     for key in ("apply_btn", "download_btn", "replace_btn", "restore_btn", "status_html"):
         assert comps[key]._id in sticky_child_ids
+
+
+def test_remote_edit_status_keeps_real_wordpress_status():
+    """Mở bài đang bán rồi bấm Lưu không được âm thầm chuyển nó về Nháp."""
+    for st in ("publish", "draft", "pending", "private"):
+        upd = tab_remote._edit_status_update(st)
+        assert upd["value"] == st and upd["choices"] == tab_remote._EDIT_STATUS_CHOICES
+    fut = tab_remote._edit_status_update("future")
+    assert fut["value"] == "future" and ("Hẹn giờ", "future") in fut["choices"]

@@ -97,6 +97,9 @@ def fill_template(template: str, **values) -> str:
     return _PLACEHOLDER_RE.sub(sub, template)
 
 
+# Giới hạn ký tự mỗi nguồn tham khảo; nguồn có thể tự khai "max_chars" riêng (vd. xào lại từ đúng 1 trang sản phẩm).
+REFERENCE_MAX_CHARS = 3000
+
 VARIATION_ANGLES = [
     "Nhấn mạnh vào hiệu năng vận hành thực tế, công suất tải và khả năng làm việc liên tục.",
     "Nhấn mạnh vào độ an toàn kỹ thuật, hệ thống ngắt tự động và độ tin cậy cơ khí.",
@@ -154,7 +157,7 @@ def write_post(
         ref_text = ""
         for i, ref in enumerate(reference_contents, 1):
             ref_text += f"\n--- Nguồn {i}: {ref['url']} ---\n"
-            ref_text += ref["content"][:3000]
+            ref_text += ref["content"][:int(ref.get("max_chars") or REFERENCE_MAX_CHARS)]
             ref_text += "\n"
     else:
         ref_text = "(Không có tài liệu tham khảo - hãy viết dựa trên kiến thức chuyên môn về sản phẩm này)"

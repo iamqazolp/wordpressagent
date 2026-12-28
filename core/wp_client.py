@@ -376,12 +376,20 @@ def _get_wp_auth(site_config: dict) -> HTTPBasicAuth:
 
 
 def _clean_price(price_str: str) -> str:
-    """Làm sạch định dạng giá tiền (loại bỏ dấu chấm, phẩy, chữ đ/VND) để chuẩn định dạng WooCommerce."""
+    """
+    Làm sạch định dạng giá tiền (loại bỏ dấu chấm, phẩy, chữ đ/VND) để chuẩn định dạng WooCommerce.
+
+    WooCommerce có thể trả về "1250000.00": phải bỏ phần thập phân, không được gộp thành "125000000" (gấp 100 lần).
+    """
     if not price_str:
         return ""
-    # Giữ lại chỉ các chữ số
-    cleaned = re.sub(r"[^\d]", "", str(price_str))
-    return cleaned.strip()
+    cleaned = re.sub(r"[^\d.,]", "", str(price_str)).strip(".,")
+    # Nhóm hàng nghìn luôn đủ 3 chữ số, nên 1-2 chữ số sau dấu cuối cùng là phần thập phân.
+    m = re.search(r"([.,])(\d{1,2})$", cleaned)
+    if m and m.group(1) not in cleaned[: m.start()]:
+        whole = re.sub(r"\D", "", cleaned[: m.start()])
+        return whole if int(m.group(2)) == 0 else f"{whole}.{m.group(2)}"
+    return re.sub(r"\D", "", cleaned)
 
 
 def _ensure_updatable(site_config: dict, scope: str, wp_id: int | str) -> None:

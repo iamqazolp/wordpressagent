@@ -10,8 +10,11 @@ from ui.tab_create import (
     on_change_preview_site, on_edit_title, on_edit_short_desc, on_toggle_edit_mode, on_save_html_edit,
     refresh_site_pickers,
 )
+from ui.tab_crawler import build_tab_crawler, handle_run_crawl_batch
+from services import crawler as crawler_service
 from ui.seo_panel import refresh_seo_panel
 from ui.app_control import build_app_control
+from ui.common import begin_exclusive, end_exclusive
 from ui.taxonomy_panel import (
     refresh_taxonomy_controls, on_categories_input, on_tags_input,
     on_sync_categories, on_ai_suggest, autofill_taxonomy,
@@ -48,7 +51,7 @@ def _mirror_site_update(create_cb):
 
 
 def create_app() -> gr.Blocks:
-    """Build and return the streamlined Gradio Blocks app (5 flat focused tabs)."""
+    """Build and return the streamlined Gradio Blocks app (6 flat focused tabs)."""
     with gr.Blocks(title="WordPress Agent", fill_width=True) as demo:
         # State lưu trữ danh sách bài viết theo từng site: {site_name: {title, raw_html, preview_html}}
         articles_state = gr.State({})
@@ -63,6 +66,9 @@ def create_app() -> gr.Blocks:
         with gr.Tabs(elem_classes=["wpa-main-tabs"]) as main_tabs:
             with gr.TabItem("Tạo bài", id="tab-create"):
                 create_comps = build_tab_create()
+
+            with gr.TabItem("Crawl & Xào bài", id="tab-crawl") as tab_crawl_item:
+                crawler_comps = build_tab_crawler()
 
             with gr.TabItem("Kho bài", id="tab-posts") as tab_history_item:
                 history_comps = build_tab_history()
@@ -247,10 +253,11 @@ def create_app() -> gr.Blocks:
         )
 
         create_comps['publish_btn'].click(
-            fn=lambda: "**Đang đăng bài...** Tải ảnh và gửi lên từng website.",
-            outputs=[create_comps['publish_result']],
+            fn=begin_exclusive("publish", "Đang đăng...", "**Đang đăng bài...** Tải ảnh và gửi lên từng website."),
+            outputs=[create_comps['publish_result'], create_comps['publish_btn']],
             queue=False,
-        ).then(
+            show_progress="hidden",
+        ).success(
             fn=_on_publish_and_sync,
             inputs=[
                 articles_state,
@@ -271,6 +278,10 @@ def create_app() -> gr.Blocks:
                 history_comps['post_selector'],
             ],
             show_progress=True,
+        ).then(
+            fn=end_exclusive("publish", "Đăng lên website"),
+            outputs=[create_comps['publish_btn']],
+            queue=False,
         ).then(
             fn=on_select_history_post,
             inputs=[history_comps['post_selector']],
@@ -355,11 +366,90 @@ def create_app() -> gr.Blocks:
         tab_scheduler_item.select(fn=fetch_scheduler_data, inputs=[], outputs=[scheduler_comps['jobs_table']])
 
         # =====================================================================
-        # EVENT WIRING (Tab 5: Cài đặt — Mẫu prompt & Website)
+        # EVENT WIRING (Tab 2: Crawl & Xào bài -> đồng bộ Kho bài & Hẹn đăng)
         # =====================================================================
+        def _on_crawl_batch_and_sync(
+            items, queue_df, target_sites, template_choice, randomize_enabled,
+            price_mode, price_percent, round_step, download_images, max_images,
+            optimize_images, apply_watermark, auto_taxonomy, user_notes,
+            output_mode, post_status, schedule_start, post_gap_minutes, site_gap_minutes,
+            s_filter, st_filter,
+            progress=gr.Progress(),
+        ):
+            panel_upd, res_df, summary_md = handle_run_crawl_batch(
+                items, queue_df, target_sites, template_choice, randomize_enabled,
+                price_mode, price_percent, round_step, download_images, max_images,
+                optimize_images, apply_watermark, auto_taxonomy, user_notes,
+                output_mode, post_status, schedule_start, post_gap_minutes, site_gap_minutes,
+                progress=progress,
+            )
+            hist_df, hist_choices = fetch_history_view(s_filter, st_filter)
+            new_val = hist_choices[0] if hist_choices else None
+            sched_df = fetch_scheduler_data()
+            res_upd = gr.update(value=res_df, visible=not res_df.empty)
+            return panel_upd, res_upd, summary_md, hist_df, gr.update(choices=hist_choices, value=new_val), sched_df
+
+        crawler_comps['run_btn'].click(
+            fn=begin_exclusive("crawl", "Đang xào bài...", gr.update(visible=True), "", gr.update(visible=False)),
+            outputs=[
+                crawler_comps['results_panel'],
+                crawler_comps['run_status_md'],
+                crawler_comps['results_table'],
+                crawler_comps['run_btn'],
+            ],
+            queue=False,
+            show_progress="hidden",
+            scroll_to_output=True,
+        ).success(
+            fn=_on_crawl_batch_and_sync,
+            inputs=[
+                crawler_comps['items_state'],
+                crawler_comps['queue_table'],
+                crawler_comps['target_sites'],
+                crawler_comps['template_selector'],
+                crawler_comps['randomize_chk'],
+                crawler_comps['price_mode'],
+                crawler_comps['price_percent'],
+                crawler_comps['price_round_step'],
+                crawler_comps['download_images_chk'],
+                crawler_comps['max_images_num'],
+                crawler_comps['img_optimize_chk'],
+                crawler_comps['img_watermark_chk'],
+                crawler_comps['auto_taxonomy_chk'],
+                crawler_comps['user_notes_input'],
+                crawler_comps['output_mode'],
+                crawler_comps['post_status'],
+                crawler_comps['schedule_start'],
+                crawler_comps['post_gap_num'],
+                crawler_comps['site_gap_num'],
+                history_comps['site_filter'],
+                history_comps['status_filter'],
+            ],
+            outputs=[
+                crawler_comps['results_panel'],
+                crawler_comps['results_table'],
+                crawler_comps['run_status_md'],
+                history_comps['history_table'],
+                history_comps['post_selector'],
+                scheduler_comps['jobs_table'],
+            ],
+            show_progress=True,
+            show_progress_on=[crawler_comps['run_status_md']],
+        ).then(
+            fn=end_exclusive("crawl", "Bắt đầu xào bài"),
+            outputs=[crawler_comps['run_btn']],
+            queue=False,
+        )
+
+        # =====================================================================
+        # EVENT WIRING (Tab 6: Cài đặt — Mẫu prompt & Website)
+        # =====================================================================
+        def _crawl_template_update():
+            return gr.update(choices=crawler_service.list_template_choices())
+
         def _on_save_template_sync(name, category, content, is_default, current_sel):
             msg, updated_dd, val, create_choices = handle_save_template(name, category, content, is_default, current_sel)
-            return msg, updated_dd, val, create_choices
+            return msg, updated_dd, val, create_choices, _crawl_template_update()
 
         def _on_delete_template_sync(current_sel):
             msg, updated_dd, val, create_choices = handle_delete_template(current_sel)
@@ -369,6 +459,7 @@ def create_app() -> gr.Blocks:
                 updated_dd,
                 clean_name,
                 create_choices,
+                _crawl_template_update(),
                 gr.update(visible=True),
                 gr.update(visible=False),
             )
@@ -387,6 +478,7 @@ def create_app() -> gr.Blocks:
                 templates_comps['template_selector'],
                 templates_comps['input_name'],
                 create_comps['template_selector'],
+                crawler_comps['template_selector'],
             ],
         )
 
@@ -398,6 +490,7 @@ def create_app() -> gr.Blocks:
                 templates_comps['template_selector'],
                 templates_comps['input_name'],
                 create_comps['template_selector'],
+                crawler_comps['template_selector'],
                 templates_comps['btn_delete'],
                 templates_comps['confirm_delete_row'],
             ],
@@ -446,15 +539,21 @@ def create_app() -> gr.Blocks:
                 name, url, key, secret, user, pwd, wm_file, wm_pos, wm_opacity, current_sel
             )
             wm_upd = gr.update(value=wm_preview, visible=bool(wm_preview)) if not isinstance(wm_preview, dict) else wm_preview
-            return status_msg, table_md, edit_dd, create_cb, wm_upd, wm_input
+            all_names = crawler_service.list_site_names()
+            conn_dd = gr.update(choices=all_names, value=all_names[0] if all_names else None)
+            return status_msg, table_md, edit_dd, create_cb, _mirror_site_update(create_cb), conn_dd, wm_upd, wm_input
 
         def _sync_sites_on_delete(current_sel):
             status_msg, table_md, edit_dd, create_cb, wm_preview = handle_delete_site(current_sel)
+            all_names = crawler_service.list_site_names()
+            conn_dd = gr.update(choices=all_names, value=all_names[0] if all_names else None)
             return (
                 status_msg,
                 table_md,
                 edit_dd,
                 create_cb,
+                _mirror_site_update(create_cb),
+                conn_dd,
                 gr.update(value=wm_preview, visible=bool(wm_preview)),
                 gr.update(visible=True),
                 gr.update(visible=False),
@@ -483,6 +582,8 @@ def create_app() -> gr.Blocks:
                 sites_comps['sites_table_view'],
                 sites_comps['site_select_edit'],
                 create_comps['sites_selector'],
+                crawler_comps['target_sites'],
+                crawler_comps['connected_site'],
                 sites_comps['current_watermark_preview'],
                 sites_comps['input_watermark_file'],
             ],
@@ -496,6 +597,8 @@ def create_app() -> gr.Blocks:
                 sites_comps['sites_table_view'],
                 sites_comps['site_select_edit'],
                 create_comps['sites_selector'],
+                crawler_comps['target_sites'],
+                crawler_comps['connected_site'],
                 sites_comps['current_watermark_preview'],
                 sites_comps['btn_delete_site'],
                 sites_comps['confirm_delete_site_row'],

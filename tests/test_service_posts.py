@@ -212,7 +212,7 @@ def test_history_table_shows_sale_price(mem_db):
     s.close()
     df = tab_history.fetch_history_data()
     assert list(df.columns)[7:9] == ["Giá gốc", "Giá KM"]
-    assert dict(zip(df["Sản phẩm"], df["Giá KM"])) == {"A": "80", "B": "-"}
+    assert dict(zip(df["Sản phẩm"], df["Giá KM"])) == {"A": "80₫", "B": "-"}
 
 
 def test_save_post_edits_images_none_keeps_empty_clears(world, tmp_path, monkeypatch):

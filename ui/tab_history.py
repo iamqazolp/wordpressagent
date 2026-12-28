@@ -9,6 +9,7 @@ from urllib.parse import unquote, urlparse
 import gradio as gr
 import pandas as pd
 
+from core.crawler import format_price_vnd
 from core.timeutil import TZ_LABEL, fmt_vn, now_vn
 from services import dashboard as dash_service
 from services import media_studio
@@ -21,10 +22,16 @@ from services.media_studio import RemoteMediaItem
 from ui import batch as batch_ui
 from ui import taxonomy_records as tr
 from ui.common import (
+    begin_exclusive,
+    bind_price_format,
+    end_exclusive,
     extract_file_paths,
     extract_gallery_paths,
     extract_id_from_choice,
+    format_price_input,
+    friendly_error,
     merge_image_selection,
+    parse_price_input,
 )
 from ui.icons import icon_path, section_header, status_badge, svg_icon
 from ui.image_list import parse_vlist_click, render_vertical_image_list
@@ -56,6 +63,7 @@ _STATUS_FILTERS = {
 _STATUS_FILTER_CHOICES = [ALL, "Đã lưu", "Đã đăng", "Nháp WP", "Hẹn giờ", "Lỗi", "Thùng rác"]
 _STATUS_LABELS = {
     "saved": "Đã lưu",
+    "generated": "Đã lưu",      # giá trị mặc định của cột status trong CSDL
     "published": "Đã đăng",
     "draft": "Nháp WP",
     "scheduled": "Hẹn giờ",
@@ -65,6 +73,7 @@ _STATUS_LABELS = {
 }
 _CHOICE_STATUS = {
     "saved": "Đã lưu",
+    "generated": "Đã lưu",
     "published": "Đã đăng",
     "draft": "Nháp WP",
     "scheduled": "Hẹn giờ",
@@ -133,6 +142,9 @@ _TABLE_COLUMNS = [
     "Danh mục / Tag",
     "Ngày tạo (GMT+7)",
     "Đồng bộ",
+]
+_TABLE_WIDTHS = [
+    "48px", "190px", "220px", "135px", "116px", "84px", "56px", "96px", "96px", "128px", "146px", "130px",
 ]
 _NO_DETAIL = ("", "", "", "", "Sản phẩm WooCommerce", "draft", "", "", "*(Chưa chọn bài viết)*", None, None)
 _UNSET = object()
@@ -318,10 +330,17 @@ def _list_rows(
         return None
 
 
+def _sync_label(sync_state: str, wp_id: str) -> str:
+    """Bài đã có mã WP thì không thể "Chỉ ở máy": đó là bài đăng từ app nhưng chưa đối chiếu lại với WP."""
+    if sync_state == "local" and wp_id:
+        return "Chưa đối chiếu"
+    return _SYNC_LABELS.get(sync_state, sync_state)
+
+
 def _sync_cell_text(r: Any) -> str:
     sync_st = getattr(r, "sync_state", "local") or "local"
     wp_id = str(getattr(r, "wp_post_id", "") or "").strip()
-    label = _SYNC_LABELS.get(sync_st, sync_st)
+    label = _sync_label(sync_st, wp_id)
     return f"{label} (#{wp_id})" if wp_id else label
 
 
@@ -337,8 +356,8 @@ def _rows_to_df(rows: list | None) -> pd.DataFrame:
             "Loại": "WooCommerce" if r.post_type == "product" else "Blog",
             "Trạng thái": _STATUS_LABELS.get(r.status, r.status),
             "Ảnh": f"{r.image_count} ảnh" if r.image_count > 0 else "-",
-            "Giá gốc": r.regular_price or "-",
-            "Giá KM": r.sale_price or "-",
+            "Giá gốc": format_price_vnd(r.regular_price),
+            "Giá KM": format_price_vnd(r.sale_price),
             "Danh mục / Tag": r.taxonomy_summary,
             "Ngày tạo (GMT+7)": fmt_vn(r.created_at, "%Y-%m-%d %H:%M", ""),
             "Đồng bộ": _sync_cell_text(r),
@@ -596,8 +615,8 @@ def _info_md(
 ) -> str:
     """Khung thông tin bài viết hiển thị phía trên form."""
     sync_st = getattr(d, "sync_state", "local") or "local"
-    sync_lbl = _SYNC_LABELS.get(sync_st, sync_st)
     wp_id = str(getattr(d, "wp_post_id", "") or "").strip()
+    sync_lbl = _sync_label(sync_st, wp_id)
     sync_line = f"`{sync_lbl}`" + (f" · WP #{wp_id}" if wp_id else "")
     lines = [
         f"## Bài viết #{d.id}: **{d.product_name}**",
@@ -715,6 +734,7 @@ def _call_save_post(
     sku: str | None = None,
     stock_status: str | None = None,
 ):
+    reg_price, sale_price = parse_price_input(reg_price), parse_price_input(sale_price)
     extra_kw: dict[str, Any] = {}
     if slug is not None:
         extra_kw["slug"] = slug
@@ -763,8 +783,8 @@ def on_select_history_post(choice_str: str) -> tuple:
     return (
         d.title,
         d.short_description,
-        d.regular_price,
-        d.sale_price,
+        format_price_input(d.regular_price),
+        format_price_input(d.sale_price),
         "Sản phẩm WooCommerce" if d.post_type == "product" else "Bài viết Blog",
         "draft" if d.status != "published" else "publish",
         make_preview_html(d.raw_html, existing),
@@ -1184,6 +1204,49 @@ def on_save_history_edits(
     )
 
 
+def on_save_and_push_history_post(
+    force: bool,
+    loaded_info_md: str | None,
+    choice_str: str,
+    title: str,
+    short_desc: str,
+    reg_price: str,
+    sale_price: str,
+    raw_html: str,
+    new_images_input: Any,
+    gallery_images: Any,
+    slug: str | None,
+    sku: str | None,
+    stock_status: str | None,
+    *filter_args: Any,
+) -> tuple:
+    """
+    Lưu nội dung đang sửa trên form rồi mới đẩy lên WordPress. Nếu chỉ đẩy bản trong kho thì phần vừa sửa
+    mà chưa bấm Lưu sẽ bị bỏ qua, trong khi app vẫn báo thành công.
+    """
+    def _fail(msg: str) -> tuple:
+        return (msg, *(gr.update() for _ in range(6)))
+
+    post_id = extract_id_from_choice(choice_str)
+    if not post_id:
+        return on_push_history_post(choice_str, force, *filter_args)
+    # Form tải bất đồng bộ sau khi chọn bài: chưa khớp thì dừng, tránh ghi nội dung bài cũ đè lên bài vừa chọn.
+    if f"#{post_id}:" not in (loaded_info_md or ""):
+        return _fail(f"Bài #{post_id} đang được tải. Vui lòng bấm lại sau giây lát.")
+    try:
+        _call_save_post(
+            post_id, title, short_desc, reg_price, sale_price, raw_html,
+            _final_images(gallery_images, new_images_input),
+            slug=slug, sku=sku, stock_status=stock_status,
+        )
+    except ServiceError as e:
+        return _fail(f"Lỗi: Chưa lưu được nội dung nên chưa đẩy lên WordPress. {e.message}")
+    except Exception as e:
+        logger.exception("Lỗi lưu bài #%s trước khi đẩy lên WordPress", post_id)
+        return _fail(f"Lỗi: Chưa lưu được nội dung nên chưa đẩy lên WordPress. {friendly_error(e)}")
+    return on_push_history_post(choice_str, force, *filter_args)
+
+
 def on_push_history_post(
     choice_str: str,
     force: bool = False,
@@ -1541,8 +1604,8 @@ def _publish_history(
             post_id,
             title,
             short_desc,
-            reg_price,
-            sale_price,
+            parse_price_input(reg_price),
+            parse_price_input(sale_price),
             raw_html,
             post_type,
             post_status,
@@ -1745,7 +1808,7 @@ def build_tab_history(db_session=None) -> dict:
             scale=0,
             min_width=90,
         )
-        with gr.Column(scale=0, min_width=155):
+        with gr.Column(scale=0, min_width=175):
             filter_count_html = gr.HTML(
                 value=format_filter_count_html(len(init_rows), init_total),
             )
@@ -1808,9 +1871,10 @@ def build_tab_history(db_session=None) -> dict:
     history_table = gr.Dataframe(
         value=init_df,
         headers=_TABLE_COLUMNS,
+        column_widths=_TABLE_WIDTHS,
         interactive=False,
-        wrap=True,
-        max_height=220,
+        wrap=False,
+        max_height=330,
     )
 
     with gr.Row(equal_height=False):
@@ -1839,6 +1903,7 @@ def build_tab_history(db_session=None) -> dict:
                 sale_price_input = gr.Textbox(
                     label="Giá khuyến mại", value=init_sale_price, lines=1, interactive=True
                 )
+                bind_price_format(reg_price_input, sale_price_input)
 
             with gr.Row(equal_height=False):
                 post_type_selector = gr.Radio(
@@ -2244,12 +2309,27 @@ def build_tab_history(db_session=None) -> dict:
         ],
     )
 
-    def _busy_msg(verb):
-        return lambda: f"Đang {verb}..."
+    # Dữ liệu đang có trên form, gửi kèm khi đẩy lên WP để không bỏ sót phần vừa sửa.
+    form_inputs = [
+        title_input,
+        short_desc_input,
+        reg_price_input,
+        sale_price_input,
+        html_editor,
+        images_upload,
+        images_gallery,
+        slug_input,
+        sku_input,
+        stock_status_dd,
+    ]
 
-    push_wp_btn.click(fn=_busy_msg("đẩy lên WordPress"), outputs=[action_result_box], queue=False).then(
-        fn=lambda choice, *f_args: on_push_history_post(choice, False, *f_args),
-        inputs=[post_selector, *filter_inputs],
+    def _begin_send(verb):
+        # Dùng chung một cờ: đẩy, ghi đè và đăng mới cùng một bài không được chạy chồng lên nhau.
+        return begin_exclusive("history-send", "Đang gửi...", f"Đang {verb}...")
+
+    push_wp_btn.click(fn=_begin_send("đẩy lên WordPress"), outputs=[action_result_box, push_wp_btn], queue=False, show_progress="hidden").success(
+        fn=lambda *args: on_save_and_push_history_post(False, *args),
+        inputs=[post_info_box, post_selector, *form_inputs, *filter_inputs],
         outputs=[
             action_result_box,
             history_table,
@@ -2260,11 +2340,11 @@ def build_tab_history(db_session=None) -> dict:
             conflict_row,
         ],
         show_progress=True,
-    )
+    ).then(fn=end_exclusive("history-send", "Cập nhật lên WP"), outputs=[push_wp_btn], queue=False)
 
-    force_push_btn.click(fn=_busy_msg("ghi đè lên WordPress"), outputs=[action_result_box], queue=False).then(
-        fn=lambda choice, *f_args: on_push_history_post(choice, True, *f_args),
-        inputs=[post_selector, *filter_inputs],
+    force_push_btn.click(fn=_begin_send("ghi đè lên WordPress"), outputs=[action_result_box, force_push_btn], queue=False, show_progress="hidden").success(
+        fn=lambda *args: on_save_and_push_history_post(True, *args),
+        inputs=[post_info_box, post_selector, *form_inputs, *filter_inputs],
         outputs=[
             action_result_box,
             history_table,
@@ -2275,10 +2355,10 @@ def build_tab_history(db_session=None) -> dict:
             conflict_row,
         ],
         show_progress=True,
-    )
+    ).then(fn=end_exclusive("history-send", "Ghi đè lên WP"), outputs=[force_push_btn], queue=False)
 
     _wire_select_detail(
-        pull_one_btn.click(fn=_busy_msg("lấy bản từ WordPress"), outputs=[action_result_box], queue=False).then(
+        pull_one_btn.click(fn=lambda: "Đang lấy bản từ WordPress...", outputs=[action_result_box], queue=False).then(
             fn=on_pull_single_history_post,
             inputs=[post_selector, *filter_inputs],
             outputs=[
@@ -2293,7 +2373,7 @@ def build_tab_history(db_session=None) -> dict:
         )
     )
 
-    publish_single_btn.click(fn=_busy_msg("đăng bài"), outputs=[action_result_box], queue=False).then(
+    publish_single_btn.click(fn=_begin_send("đăng bài"), outputs=[action_result_box, publish_single_btn], queue=False, show_progress="hidden").success(
         fn=on_publish_history_post,
         inputs=[
             post_selector,
@@ -2314,9 +2394,9 @@ def build_tab_history(db_session=None) -> dict:
         ],
         outputs=[action_result_box, history_table, post_selector, images_gallery, post_info_box, images_upload],
         show_progress=True,
-    )
+    ).then(fn=end_exclusive("history-send", "Đăng lên WP"), outputs=[publish_single_btn], queue=False)
 
-    update_single_btn.click(fn=_busy_msg("cập nhật bài"), outputs=[action_result_box], queue=False).then(
+    update_single_btn.click(fn=lambda: "Đang cập nhật bài...", outputs=[action_result_box], queue=False).then(
         fn=on_update_history_post,
         inputs=[
             post_selector,

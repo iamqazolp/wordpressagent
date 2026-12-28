@@ -18,6 +18,7 @@ from services import sites as site_service
 from services import sync as sync_service
 from services.errors import ServiceError
 from services.media_studio import RemoteMediaItem
+from ui.common import bind_price_format, format_price_input, parse_price_input
 from ui.icons import icon_path, section_header, status_badge, svg_icon
 from ui.image_list import parse_vlist_click
 from ui.mini_image_editor import (
@@ -120,11 +121,29 @@ def _split_csv(text: str | None) -> list[str]:
     return [part.strip() for part in str(text).split(",") if part.strip()]
 
 
+def _status_label(status: str | None) -> str:
+    """Nhãn tiếng Việt của trạng thái WordPress (giữ nguyên mã gốc nếu là trạng thái lạ của plugin)."""
+    raw = str(status or "").strip()
+    return _STATUS_BADGE_KIND.get(raw, ("neutral", raw or "-"))[1]
+
+
+def _edit_status_update(status: str | None) -> dict:
+    """
+    Ô Trạng thái phải hiện đúng trạng thái thật trên WordPress: nếu lệch, chỉ cần bấm Lưu là bài đang bán bị gỡ xuống.
+    Trạng thái ngoài 4 lựa chọn chuẩn (vd. 'future' = hẹn giờ) được thêm tạm vào danh sách để Lưu không làm đổi nó.
+    """
+    value = str(status or "").strip() or "draft"
+    choices = list(_EDIT_STATUS_CHOICES)
+    if value not in {v for _, v in choices}:
+        choices.append((_status_label(value), value))
+    return gr.update(choices=choices, value=value)
+
+
 def _format_item_choice(wp_id: int, title: str, status: str) -> str:
     clean_title = (title or "(Không tiêu đề)").strip()
     if len(clean_title) > 55:
         clean_title = clean_title[:52] + "..."
-    return f"#{wp_id} - {clean_title} [{status}]"
+    return f"#{wp_id} - {clean_title} [{_status_label(status)}]"
 
 
 def _parse_wp_id_from_choice(choice: str | None) -> int | None:
@@ -250,7 +269,7 @@ def load_remote_with_choices(
         {
             "WP ID": i.id,
             "Tiêu đề": i.title,
-            "Trạng thái WP": i.status,
+            "Trạng thái WP": _status_label(i.status),
             "Cập nhật": i.modified,
             "Link": i.url or "-",
             "Bài trong kho": f"#{i.local_post_id}" if i.local_post_id else "-",
@@ -475,7 +494,6 @@ def on_open_remote_detail(
         )
 
     is_product = detail.type == "product"
-    edit_status_val = detail.status if detail.status in _EDIT_STATUS_CHOICES else "draft"
     cats_text = ", ".join(detail.categories or [])
     tags_text = ", ".join(detail.tags or [])
 
@@ -508,10 +526,10 @@ def on_open_remote_detail(
         images,
         _format_detail_header_html(detail),
         detail.title,
-        edit_status_val,
+        _edit_status_update(detail.status),
         gr.update(visible=is_product),
-        detail.regular_price or "",
-        detail.sale_price or "",
+        format_price_input(detail.regular_price),
+        format_price_input(detail.sale_price),
         cats_text,
         tags_text,
         detail.short_description or "",
@@ -563,8 +581,8 @@ def on_save_remote_item(
             status=status or "draft",
             content=content_html or "",
             short_description=short_desc or "",
-            regular_price=(reg_price or "").strip(),
-            sale_price=(sale_price or "").strip(),
+            regular_price=parse_price_input(reg_price),
+            sale_price=parse_price_input(sale_price),
             category_names=_split_csv(categories_csv),
             tag_names=_split_csv(tags_csv),
         )
@@ -588,7 +606,7 @@ def on_save_remote_item(
         updated,
         _format_detail_header_html(updated),
         _render_content_preview(updated.content),
-        format_status_html("ok", "Đã lưu lên WordPress", f"#{updated.id} · {updated.status}"),
+        format_status_html("ok", "Đã lưu lên WordPress", f"#{updated.id} · {_status_label(updated.status)}"),
     )
 
 
@@ -706,13 +724,16 @@ def build_tab_remote() -> dict[str, Any]:
         page = gr.Number(label="Trang", value=1, precision=0, minimum=1, scale=0, min_width=85)
         load_btn = gr.Button("Tải danh sách", variant="primary", size="sm", scale=0, icon=icon_path("download"))
 
-    info = gr.Markdown("")
+    info = gr.Markdown(
+        "Chọn website rồi bấm **Tải danh sách** để xem sản phẩm và bài viết đang có trên WordPress."
+    )
     table = gr.Dataframe(
         value=pd.DataFrame(columns=_COLS),
         headers=_COLS,
+        column_widths=["6%", "37%", "10%", "12%", "24%", "11%"],
         interactive=False,
-        wrap=True,
-        max_height=220,
+        wrap=False,
+        max_height=330,
     )
 
     with gr.Row(equal_height=False, elem_classes=["wpa-inline-select-row"]):
@@ -732,7 +753,7 @@ def build_tab_remote() -> dict[str, Any]:
         )
 
     # ── Trình quản lý chi tiết 2 cột sạch sẽ (không lồng tab con, không sửa ảnh) ─
-    with gr.Group(visible=False) as detail_panel:
+    with gr.Column(visible=False) as detail_panel:
         detail_header_html = gr.HTML(value=_format_detail_header_html(None))
 
         with gr.Row(equal_height=False):
@@ -746,8 +767,9 @@ def build_tab_remote() -> dict[str, Any]:
                 )
 
                 with gr.Row(visible=True, equal_height=False) as price_row:
-                    edit_reg_price = gr.Textbox(label="Giá gốc", placeholder="VD: 5500000", lines=1, interactive=True)
+                    edit_reg_price = gr.Textbox(label="Giá gốc", placeholder="VD: 5.500.000", lines=1, interactive=True)
                     edit_sale_price = gr.Textbox(label="Giá khuyến mại", placeholder="Để trống nếu không giảm", lines=1, interactive=True)
+                    bind_price_format(edit_reg_price, edit_sale_price)
 
                 with gr.Row(equal_height=False):
                     edit_categories = gr.Textbox(

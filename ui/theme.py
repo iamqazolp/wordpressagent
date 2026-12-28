@@ -108,8 +108,28 @@ FORCE_LIGHT_JS: str = """
         });
     };
 
+    const TOAST_VI = { 'info': 'Thông báo', 'warning': 'Lưu ý', 'error': 'Lỗi', 'success': 'Thành công' };
+    const localizeGradioText = (root) => {
+        root.querySelectorAll('input[placeholder="Search..."]').forEach((el) => {
+            el.setAttribute('placeholder', 'Tìm trong bảng...');
+            el.setAttribute('aria-label', 'Tìm trong bảng');
+        });
+        root.querySelectorAll('.toast-title').forEach((el) => {
+            const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+            let n;
+            while ((n = walker.nextNode())) {
+                const vi = TOAST_VI[(n.nodeValue || '').trim().toLowerCase()];
+                if (vi) n.nodeValue = vi;
+            }
+        });
+        root.querySelectorAll('button.calendar:not([aria-label])').forEach((el) => {
+            el.setAttribute('aria-label', 'Mở lịch chọn ngày giờ');
+        });
+    };
+
     const localizeAll = (root) => {
         if (!root || !root.querySelectorAll) return;
+        localizeGradioText(root);
         if (root.matches && root.matches(ZONE_SEL)) {
             localizeZone(root);
         }
@@ -1557,7 +1577,7 @@ a.secondary img {
   box-shadow: var(--shadow-card) !important;
 }
 
-.wpa-create-feedback:not(:has(.prose > *, .md > *)) {
+.wpa-create-feedback:not(:has(.prose :is(p, ul, ol, table, h1, h2, h3, h4))) {
   display: none !important;
 }
 
@@ -1611,10 +1631,11 @@ a.secondary img {
   gap: 5px;
   padding: 3px 9px;
   border-radius: 6px;
-  font-family: var(--mono);
-  font-size: 11.5px;
+  font-family: var(--sans);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.02em;
+  letter-spacing: 0;
   line-height: 1.3;
   border: 1px solid var(--rule);
   white-space: nowrap;
@@ -2679,6 +2700,251 @@ a.secondary img {
   justify-content: flex-start !important;
 }
 
+/* === Crawl & Rewrite Queue / Inline Product Inspector === */
+.wpa-crawl-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.wpa-crawl-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.wpa-crawl-pages {
+  font-size: 12.5px;
+  color: #475569;
+  font-variant-numeric: tabular-nums;
+}
+
+.wpa-crawl-warn {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid #fed7aa;
+  background: #fff7ed;
+  color: #9a3412;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.wpa-crawl-inspector {
+  margin-top: 8px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.wpa-crawl-inspector-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.wpa-crawl-inspector-head strong {
+  font-size: 14px;
+  color: #0f172a;
+  line-height: 1.35;
+}
+
+.wpa-crawl-url {
+  margin-top: 2px;
+  font-size: 12px;
+  word-break: break-all;
+}
+
+.wpa-crawl-url a {
+  color: #4338ca;
+  text-decoration: none;
+  padding: 0;
+  margin: 0;
+  display: inline;
+}
+
+.wpa-crawl-url a:hover {
+  text-decoration: underline;
+}
+
+.wpa-crawl-facts {
+  font-size: 12.5px;
+  color: #334155;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+}
+
+.wpa-crawl-thumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.wpa-crawl-thumbs img {
+  width: 60px;
+  height: 60px;
+  object-fit: cover;
+  border-radius: 6px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+}
+
+.wpa-crawl-more {
+  font-size: 12px;
+  font-weight: 600;
+  color: #475569;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: #f1f5f9;
+}
+
+.wpa-crawl-snippet {
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: #334155;
+  white-space: pre-line;
+  padding: 8px 0 0;
+  border-top: 1px solid #e2e8f0;
+  background: transparent;
+  max-height: 130px;
+  overflow-y: auto;
+}
+
+.wpa-crawl-snippet-muted {
+  color: #64748b;
+  font-style: italic;
+}
+
+/* Kết quả chạy lô nằm đầu cột trái; chừa chỗ cho thanh tiến độ để chữ không chồng lên nhau */
+.wpa-crawl-results {
+  background: var(--card) !important;
+  border: 1px solid var(--rule) !important;
+  border-radius: 10px !important;
+  box-shadow: var(--shadow-card) !important;
+  padding: 8px 14px 12px !important;
+  gap: 8px !important;
+  scroll-margin-top: 120px;
+}
+
+.wpa-run-status:has(.progress-text, .progress-level, .eta-bar) {
+  min-height: 72px !important;
+}
+
+/* === Dataframe: tiêu đề một cỡ, bỏ biểu tượng khóa của cột chỉ đọc === */
+.gradio-container .table-wrap th .header-content span {
+  white-space: normal !important;
+  line-height: 1.3 !important;
+}
+
+.gradio-container th .header-icons [aria-label="Static column"] {
+  display: none !important;
+}
+
+/* Thẻ "Lịch đang chọn" ở tab Hẹn đăng */
+.wpa-job-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background: var(--card);
+  font-size: 13px;
+  color: #475569;
+}
+
+.wpa-job-card strong {
+  font-size: 14px;
+  color: #0f172a;
+}
+
+.wpa-job-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.wpa-job-card-empty {
+  border-style: dashed;
+  background: transparent;
+}
+
+/* Lịch của nhiều website: mỗi website một dòng, không dính liền nhau */
+.wpa-jobs-table [role="gridcell"] span {
+  white-space: pre-line !important;
+}
+
+/* Ô tích đứng thẳng hàng với ô nhập có nhãn ở cùng dòng */
+.wpa-inline-opts,
+.wpa-inline-opts > .form {
+  align-items: flex-end !important;
+}
+
+.wpa-inline-opts .block:has(> label > input[type="checkbox"]),
+.wpa-inline-opts .block:has(input[type="checkbox"]) {
+  min-height: 38px !important;
+  display: flex !important;
+  align-items: center !important;
+}
+
+/* "Riêng mỗi site" nằm gọn một dòng trong thanh nhập */
+.wpa-filter-bar .block:has(> label > input[type="checkbox"]) label,
+.wpa-filter-bar .checkbox-container {
+  white-space: nowrap !important;
+}
+
+.wpa-filter-bar .block:has(> .checkbox-container) {
+  flex: 0 0 auto !important;
+  width: max-content !important;
+  min-width: max-content !important;
+  overflow: visible !important;
+}
+
+/* === Accordion: cả dải tiêu đề đều bấm được === */
+.gradio-container .gr-accordion > button.label-wrap {
+  width: calc(100% + 22px) !important;
+  margin: -9px -11px !important;
+  padding: 9px 11px !important;
+  min-height: 38px !important;
+  border-radius: 9px !important;
+  font-weight: 600 !important;
+  text-align: left !important;
+  transition: background-color 0.15s ease !important;
+}
+
+.gradio-container .gr-accordion > button.label-wrap:hover {
+  background: var(--surface-subtle) !important;
+}
+
+.gradio-container .gr-accordion > button.label-wrap.open {
+  margin-bottom: -1px !important;
+}
+
+/* Gradio 6 gắn class của gr.Group lên 2 thẻ lồng nhau: chỉ giữ khung ngoài */
+.wpa-tax-card > .wpa-tax-card {
+  border: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  border-radius: 0 !important;
+}
+
+.wpa-tax-card > .styler {
+  overflow: visible !important;
+  gap: 8px !important;
+}
+
 /* === Clean Form Spacing & Containers === */
 .html-container {
   padding: 0 !important;
@@ -2756,7 +3022,7 @@ a.secondary img {
   }
 
   .wpa-sec-title {
-    font-size: 12.5px;
+    font-size: 15px;
   }
 
   .wpa-version-pill {
@@ -2831,6 +3097,13 @@ a.secondary img {
     bottom: 6px !important;
     padding: 8px 10px !important;
     gap: 6px !important;
+    flex-wrap: wrap !important;
+  }
+
+  .wpa-publish-pill {
+    white-space: normal !important;
+    line-height: 1.35 !important;
+    max-width: 100% !important;
   }
 }
 """

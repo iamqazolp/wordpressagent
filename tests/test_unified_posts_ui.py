@@ -177,12 +177,12 @@ def test_build_tab_history_and_scheduler_smoke():
     assert "bulk_apply_btn" not in h
 
     # Compact master table + hidden legacy gallery
-    assert h["history_table"].max_height == 220
+    assert h["history_table"].max_height == 330
     assert h["images_gallery"].visible is False
 
     for k in ("taxonomy", "refresh_btn", "jobs_table", "job_id_input", "cancel_btn", "delete_btn", "action_status"):
         assert k in s
-    assert s["jobs_table"].max_height == 280
+    assert s["jobs_table"].max_height == 400
 
 
 # ── 2. Rich filter bar & table rendering ─────────────────────────────────────

@@ -33,7 +33,7 @@ from services.taxonomy import (
 
 logger = logging.getLogger(__name__)
 
-NO_JOB_MSG = "Chọn một lịch đăng (bấm vào dòng trong bảng hoặc nhập ID) để xem/sửa danh mục và tag."
+NO_JOB_MSG = "Chọn một lịch đăng (bấm vào dòng trong bảng) để xem/sửa danh mục và tag."
 LOCKED_MSG = "Lịch này không còn ở trạng thái **chờ** nên không thể sửa danh mục/tag."
 
 STATUS_LABELS = {

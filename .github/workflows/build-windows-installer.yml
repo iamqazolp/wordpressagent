@@ -207,7 +207,11 @@ jobs:
             3. Mở biểu tượng **WordPress Agent** ngoài Desktop, nhập khoá API và sử dụng ngay (đã kèm sẵn Python 3.12, DLL Visual C++ và toàn bộ thư viện — đã kiểm thử E2E trên đường dẫn có dấu tiếng Việt).
 
             ### Điểm mới ở v${{ steps.meta.outputs.version }}
-            - Tinh gọn giao diện còn đúng **5 tab phẳng**: **Tạo bài**, **Kho bài**, **Quản lý bài WP**, **Hẹn đăng**, **Cài đặt** (bỏ toàn bộ sửa ảnh AI & đăng hàng loạt để thao tác nhanh, gọn, ít cuộn trang).
+            - Tab mới **Crawl & Xào bài**: quét sản phẩm từ website khác, AI viết lại, rồi lưu kho, đăng ngay hoặc hẹn giờ.
+            - Sửa lỗi bấm Lưu ở **Quản lý bài WP** làm bài đang bán chuyển về Nháp.
+            - Sửa lỗi giá dạng `1250000.00` bị gửi lên gấp 100 lần, và lỗi **Cập nhật lên WP** bỏ qua phần vừa sửa.
+            - Chặn đăng trùng khi bấm đúp, chặn xoá nhầm lịch khi đổi dòng.
+            - Bảng cao hơn, giá có dấu chấm hàng nghìn, trạng thái tiếng Việt, thẻ **Lịch đang chọn**.
             - Bộ cài Windows gọn nhẹ hơn (không đóng gói sẵn ONNX/Real-ESRGAN mặc định).
 
             Xem hướng dẫn chi tiết kèm ảnh chụp màn hình tại [`docs/HUONG_DAN_CAI_DAT_WINDOWS.md`](docs/HUONG_DAN_CAI_DAT_WINDOWS.md).

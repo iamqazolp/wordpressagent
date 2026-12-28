@@ -6,7 +6,7 @@ import pytest
 
 from core.wp_client import _clean_price
 from services import schedules as sched_svc
-from ui import tab_history, tab_remote, tab_scheduler
+from ui import tab_create, tab_history, tab_remote, tab_scheduler
 from ui.common import format_price_input, parse_price_input
 
 
@@ -50,6 +50,10 @@ def test_saving_forms_sends_plain_digits():
         tab_remote.on_save_remote_item("A", "product", detail, "T", "publish", "4.500.000", "", "", "", "", "")
     assert upd.call_args.kwargs["regular_price"] == "4500000"
     assert upd.call_args.kwargs["sale_price"] == ""
+
+    with patch.object(tab_create.publishing_service, "save_drafts", side_effect=RuntimeError("stop")) as drafts:
+        tab_create.save_draft_articles_ui({"A": {}}, None, "Sản phẩm", "4.500.000", "3.890.000")
+    assert drafts.call_args.args[3:5] == ("4500000", "3890000")
 
 
 def _job(job_id, status="pending", name="Đèn <b>A</b>"):

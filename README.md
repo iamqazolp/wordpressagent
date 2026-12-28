@@ -17,13 +17,14 @@
 
 ## Giới thiệu
 
-WordPress Agent tập trung vào **5 tab phẳng, gọn nhẹ và ít cuộn trang** cho công việc viết và quản lý bài hằng ngày:
+WordPress Agent tập trung vào **6 tab phẳng, gọn nhẹ và ít cuộn trang** cho công việc viết và quản lý bài hằng ngày:
 
 1. **Tạo bài** — Nhập tên sản phẩm, chọn website & mẫu prompt, để AI viết bài chuẩn SEO, gắn ảnh/danh mục/giá rồi đăng ngay, lưu kho hoặc hẹn giờ đăng.
-2. **Kho bài** — Lưu trữ và đồng bộ 2 chiều với WordPress, lọc nâng cao, chỉnh sửa nội dung/giá/trạng thái và cập nhật ngược lên web kèm cảnh báo xung đột.
-3. **Quản lý bài WP** — Duyệt, sửa trực tiếp bài viết/sản phẩm đang có trên WordPress/WooCommerce hoặc đưa vào thùng rác an toàn.
-4. **Hẹn đăng** — Theo dõi toàn bộ lịch đăng đang chờ, chỉnh danh mục/tag, huỷ lịch hoặc xoá lịch.
-5. **Cài đặt** — Quản lý kết nối website WordPress/WooCommerce (kèm watermark tuỳ chọn) và mẫu prompt AI.
+2. **Crawl & Xào bài** — Quét sản phẩm từ một website nguồn, để AI viết lại kèm ảnh và giá, rồi lưu kho, đăng ngay hoặc hẹn giờ đăng rải.
+3. **Kho bài** — Lưu trữ và đồng bộ 2 chiều với WordPress, lọc nâng cao, chỉnh sửa nội dung/giá/trạng thái và cập nhật ngược lên web kèm cảnh báo xung đột.
+4. **Quản lý bài WP** — Duyệt, sửa trực tiếp bài viết/sản phẩm đang có trên WordPress/WooCommerce hoặc đưa vào thùng rác an toàn.
+5. **Hẹn đăng** — Theo dõi toàn bộ lịch đăng đang chờ, chỉnh danh mục/tag, huỷ lịch hoặc xoá lịch.
+6. **Cài đặt** — Quản lý kết nối website WordPress/WooCommerce (kèm watermark tuỳ chọn) và mẫu prompt AI.
 
 Toàn bộ dữ liệu, ảnh và khoá API nằm ngay trên máy của bạn — không đi qua máy chủ trung gian nào ngoài API AI và website WordPress của bạn.
 
@@ -63,7 +64,7 @@ Toàn bộ dữ liệu, ảnh và khoá API nằm ngay trên máy của bạn �
 
 > Xem hướng dẫn đầy đủ từng bước kèm ảnh chụp màn hình tại **[docs/HUONG_DAN_CAI_DAT_WINDOWS.md](docs/HUONG_DAN_CAI_DAT_WINDOWS.md)**.
 
-1. Tải file **`WordPressAgent-Setup-1.8.0.exe`** tại mục **[Releases](https://github.com/iamqazolp/wordpressagent/releases/latest)**.
+1. Tải file **`WordPressAgent-Setup-1.9.0.exe`** tại mục **[Releases](https://github.com/iamqazolp/wordpressagent/releases/latest)**.
 2. Bấm đúp file `.exe` → bấm **Next → Install → Finish** (nếu Windows SmartScreen hỏi, chọn **More info → Run anyway**). Không cần quyền Admin, không cần cài Python.
 3. Mở biểu tượng **WordPress Agent** ngoài Desktop, điền **khoá API** (lần đầu) và sử dụng ngay tại <http://127.0.0.1:7860>.
 
@@ -71,7 +72,7 @@ Toàn bộ dữ liệu, ảnh và khoá API nằm ngay trên máy của bạn �
 
 **Yêu cầu:** Python **3.11 hoặc 3.12** ([tải tại python.org](https://www.python.org/downloads/), trên Windows nhớ tick **Add python.exe to PATH**) và kết nối Internet ở lần cài đầu tiên.
 
-1. Giải nén `wordpress-agent-1.8.0.zip` (hoặc `git clone`) vào một thư mục cố định.
+1. Giải nén `wordpress-agent-1.9.0.zip` (hoặc `git clone`) vào một thư mục cố định.
 2. **Windows:** bấm đúp `WordPressAgent.pyw` (hoặc `Mo-ung-dung.bat`).
    **macOS / Linux:** chạy `./install.sh` rồi `./run.sh` (hoặc `python3 WordPressAgent.pyw`).
 3. Điền **khoá API** khi được hỏi; trình duyệt tự mở tại <http://127.0.0.1:7860>.

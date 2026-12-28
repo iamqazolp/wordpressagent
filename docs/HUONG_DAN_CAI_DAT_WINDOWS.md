@@ -2,7 +2,7 @@
 
 Tài liệu hướng dẫn từng bước từ lúc tải bộ cài đến khi vận hành hằng ngày cho người dùng **không cần biết kỹ thuật / lập trình**.
 
-> **Tải bộ cài Windows 1-Click mới nhất (`WordPressAgent-Setup-1.8.0.exe`):**
+> **Tải bộ cài Windows 1-Click mới nhất (`WordPressAgent-Setup-1.9.0.exe`):**
 > https://github.com/iamqazolp/wordpressagent/releases/latest
 
 ---
@@ -26,7 +26,7 @@ Bộ cài **`WordPressAgent-Setup.exe`** đã đóng gói sẵn **Python 3.12 nh
 
 ### Bước 1: Tải file bộ cài
 1. Mở trang tải bản phát hành mới nhất: https://github.com/iamqazolp/wordpressagent/releases/latest
-2. Ở mục **Assets**, bấm tải duy nhất tệp **`WordPressAgent-Setup-1.8.0.exe`** (hỗ trợ Windows 10 / 11 bản 64-bit).
+2. Ở mục **Assets**, bấm tải duy nhất tệp **`WordPressAgent-Setup-1.9.0.exe`** (hỗ trợ Windows 10 / 11 bản 64-bit).
 
 ### Bước 2: Qua màn hình cảnh báo Windows SmartScreen (nếu xuất hiện)
 Vì đây là phần mềm nội bộ chưa đăng ký chứng chỉ ký số thương mại, lần đầu mở file `.exe` Windows có thể hiện bảng xanh *"Windows protected your PC"*:
@@ -135,6 +135,15 @@ Mở ứng dụng là vào thẳng màn hình **`Tạo bài`** — mọi thao t�
 
 ---
 
+### Tab `Crawl & Xào bài` — Lấy sản phẩm từ website khác và viết lại
+
+1. Dán link danh mục, hoặc nhiều link sản phẩm (mỗi dòng 1 link), rồi bấm **`Quét sản phẩm`**.
+2. Tích chọn sản phẩm muốn lấy. Bấm vào một dòng để xem trước ảnh, giá và thông số.
+3. Chọn website đích, quy tắc giá và đầu ra: **Lưu vào Kho bài** (nên dùng để duyệt trước), **Đăng ngay** hoặc **Hẹn giờ đăng rải**.
+4. Bấm **`Bắt đầu xào bài`**. Tiến độ và kết quả hiện ngay đầu cột trái.
+
+---
+
 ## 5. Tab `Kho bài` — Đồng bộ 2 chiều, lọc bài & sửa bài cũ
 
 ![Tab Kho bài](screenshots/v18_02_kho_bai.png)
@@ -223,8 +232,8 @@ Mở ứng dụng là vào thẳng màn hình **`Tạo bài`** — mọi thao t�
 Mỗi khi cập nhật mã nguồn, GitHub Actions (`.github/workflows/build-windows-installer.yml`) tự động chạy toàn bộ unit/integration test trên Windows, đóng gói **`WordPressAgent-Setup.exe`**, chạy **E2E kiểm thử cài đặt thực tế trên đường dẫn có dấu tiếng Việt** (`C:\Temp\Người Dùng Test\WordPress Agent`), rồi đăng lên mục Releases:
 
 ```bash
-# 1. Cập nhật số phiên bản trong file VERSION (ví dụ 1.8.0) và commit
-git tag v1.8.0
+# 1. Cập nhật số phiên bản trong file VERSION (ví dụ 1.9.0) và commit
+git tag v1.9.0
 git push origin main --tags
 ```
 *(Hoặc vào tab **Actions → Build Windows 1-Click Installer → Run workflow** để chạy build thủ công ngay trên trình duyệt).*

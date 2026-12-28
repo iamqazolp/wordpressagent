@@ -14,7 +14,7 @@ from services import schedules as schedule_service
 from services import sites as site_service
 from services import templates as template_service
 from services.errors import ServiceError
-from ui.common import extract_file_paths, friendly_error
+from ui.common import bind_price_format, extract_file_paths, friendly_error, parse_price_input
 from ui.icons import icon_path, section_header, svg_icon
 from ui.image_list import parse_vlist_click, render_vertical_image_list
 from ui.mini_image_editor import (
@@ -143,8 +143,8 @@ def publish_to_sites_ui(
         image_paths=extract_file_paths(image_files),
         post_type=post_type,
         post_status=post_status,
-        regular_price=regular_price,
-        sale_price=sale_price,
+        regular_price=parse_price_input(regular_price),
+        sale_price=parse_price_input(sale_price),
         optimize_images=optimize_images,
         remove_bg=remove_bg,
         apply_watermark=apply_watermark,
@@ -198,8 +198,8 @@ def save_draft_articles_ui(
             articles_state,
             extract_file_paths(image_files),
             post_type,
-            regular_price,
-            sale_price,
+            parse_price_input(regular_price),
+            parse_price_input(sale_price),
         )
     except Exception as e:
         logger.exception("Lỗi khi lưu bài viết vào hệ thống")
@@ -320,6 +320,7 @@ def schedule_post_ui(
     """Lên lịch đăng tự động: cùng một giờ hoặc mỗi website một giờ."""
     if not articles_state:
         return "Lỗi: Chưa có nội dung bài viết để lên lịch."
+    regular_price, sale_price = parse_price_input(regular_price), parse_price_input(sale_price)
 
     try:
         if per_site:
@@ -646,8 +647,9 @@ def build_tab_create(db_session=None) -> dict:
 
             with gr.Accordion("Giá, trạng thái & hẹn đăng", open=True):
                 with gr.Row(equal_height=False):
-                    regular_price_input = gr.Textbox(label="Giá gốc", placeholder="5500000", lines=1)
+                    regular_price_input = gr.Textbox(label="Giá gốc", placeholder="VD: 5.500.000", lines=1)
                     sale_price_input = gr.Textbox(label="Giá khuyến mại", placeholder="Để trống nếu không giảm", lines=1)
+                    bind_price_format(regular_price_input, sale_price_input)
 
                 with gr.Row(equal_height=False):
                     post_type_selector = gr.Radio(
